@@ -198,6 +198,7 @@ async function selectVowel(t) {
 async function newSentence() {
   const ex = state.sentence?.vowel === state.selected.id ? `&exclude=${state.sentence.id}` : "";
   state.sentence = await (await fetch(`/api/sentence?vowel=${state.selected.id}${ex}`)).json();
+  stopPlayback();
   state.result = null;
   $("result").hidden = true;
   $("status").textContent = "";
@@ -274,11 +275,31 @@ function renderChecks(r) {
 }
 const colorOf = (score) => (score >= 67 ? "green" : score >= 33 ? "yellow" : "red"); // z 2 / 3 on the score curve
 
+// ---------- model reading (pre-generated, see scripts/make_audio.py) ----------
+
+const modelAudio = new Audio();
+modelAudio.addEventListener("ended", () => { $("play").textContent = "▶ Listen"; });
+modelAudio.addEventListener("pause", () => { $("play").textContent = "▶ Listen"; });
+
+function togglePlay() {
+  if (!modelAudio.paused) { modelAudio.pause(); return; }
+  // no child voice: kids hear the female reading
+  const group = voice() === "man" ? "man" : "woman";
+  const src = `audio/${group}/${state.sentence.id}.mp3`;
+  if (!modelAudio.src.endsWith(src)) modelAudio.src = src;
+  modelAudio.currentTime = 0;
+  modelAudio.play().then(() => { $("play").textContent = "■ Stop"; })
+    .catch(() => { $("status").textContent = "No model reading for this sentence yet."; });
+}
+
+function stopPlayback() { if (!modelAudio.paused) modelAudio.pause(); }
+
 // ---------- recording (raw PCM -> WAV, no codecs) ----------
 
 let rec = null;
 
 async function startRecording() {
+  stopPlayback(); // the mic would pick it up
   const stream = await navigator.mediaDevices.getUserMedia({
     // browser "voice processing" distorts formants; turn it off
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
@@ -364,6 +385,7 @@ $("retry").addEventListener("click", () => {
   state.result = null; $("result").hidden = true; renderSentence(); drawChart(); startRecording();
 });
 $("new-sentence").addEventListener("click", newSentence);
+$("play").addEventListener("click", togglePlay);
 
 // ---------- players ----------
 

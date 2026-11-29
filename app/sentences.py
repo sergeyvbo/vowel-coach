@@ -5,7 +5,8 @@ e.g. "P[a]t's bl[a]ck c[a]t". Every word containing brackets becomes a scored ta
 and the bracketed letters tell the aligner where the vowel sits inside the word.
 
 Tips: avoid the target vowel before nasals/r/l where GA shifts it (e.g. TRAP before
-n/m is raised), and keep the vowel in stressed syllables.
+n/m is raised), keep the vowel in stressed syllables, and put GOOSE /u/ after lips or
+h/k/g -- after t/d/s/n/l/r/ch it is fronted even in native speech ("new", "soup").
 """
 
 import random
@@ -14,29 +15,77 @@ from dataclasses import dataclass
 
 SENTENCES: dict[str, list[str]] = {
     "i":  ["W[e] s[ee] thr[ee] gr[ee]n tr[ee]s by the str[ee]t.",
-           "Pl[ea]se k[ee]p the k[ey]s n[ea]r the s[ea]t."],
+           "Pl[ea]se k[ee]p the k[ey]s n[ea]r the s[ea]t.",
+           "Th[e]se b[ea]ds and p[ea]s are ch[ea]p.",
+           "Sh[e] b[ea]t the h[ea]t with sw[ee]t t[ea].",
+           "G[ee]se f[ee]d by the cr[ee]k.",
+           "P[e]te's n[ie]ce h[ea]ted the s[ea]ts."],
     "ih": ["J[i]m w[i]ll f[i]x the b[i]g p[i]nk sh[i]p.",
-           "Th[i]s l[i]ttle k[i]tten sl[i]pped and h[i]t the l[i]d."],
+           "Th[i]s l[i]ttle k[i]tten sl[i]pped and h[i]t the l[i]d.",
+           "S[i]x k[i]ds d[i]d the qu[i]z.",
+           "Th[i]s f[i]sh s[i]ts in a d[i]tch.",
+           "L[i]z's s[i]ster k[i]cked the st[i]ck.",
+           "Th[i]s tr[i]p was qu[i]ck."],
     "ey": ["K[a]te g[a]ve J[a]ne a gr[ay] c[a]ke.",
-           "Th[ey] st[ay]ed l[a]te to pl[ay] the g[a]me."],
+           "Th[ey] st[ay]ed l[a]te to pl[ay] the g[a]me.",
+           "D[a]ve p[ai]d for the gr[a]pes.",
+           "J[a]ke b[a]ked a gr[a]pe c[a]ke.",
+           "Th[ey] w[ai]ted at the g[a]te.",
+           "R[ay] tr[a]ded his sk[a]tes."],
     "eh": ["T[e]d s[e]nt t[e]n r[e]d p[e]ns.",
-           "B[e]n l[e]ft his b[e]st dr[e]ss on the b[e]d."],
+           "B[e]n l[e]ft his b[e]st dr[e]ss on the b[e]d.",
+           "Fr[e]d g[e]ts w[e]t in the sl[e]d.",
+           "M[e]g's p[e]t b[e]gs for br[ea]d.",
+           "J[e]ss k[e]pt the ch[e]ss s[e]t.",
+           "The v[e]t sl[e]pt n[e]xt to the d[e]sk."],
     "ae": ["P[a]t's bl[a]ck c[a]t s[a]t on a h[a]t.",
-           "J[a]ck h[a]d a s[a]ck of [a]pples."],
+           "J[a]ck h[a]d a s[a]ck of [a]pples.",
+           "D[a]d's b[a]g has a cr[a]ck.",
+           "The f[a]t r[a]t gr[a]bbed a sn[a]ck.",
+           "Z[a]ck tr[a]cked the c[a]t's p[a]th.",
+           "Gr[a]b a b[a]sket of h[a]ts."],
     "aa": ["B[o]b g[o]t a h[o]t p[o]t from the sh[o]p.",
-           "T[o]m's f[a]ther st[o]pped the cl[o]ck."],
+           "T[o]m's f[a]ther st[o]pped the cl[o]ck.",
+           "D[o]t g[o]t a sp[o]t on her s[o]ck.",
+           "R[o]b dr[o]pped the b[o]x on the d[o]ck.",
+           "The c[o]p st[o]pped a r[o]bber on the j[o]b.",
+           "P[a]pa's s[o]cks are on the c[o]t."],
     "ao": ["P[au]l s[aw] the t[a]ll w[a]ll f[a]ll.",
-           "D[aw]n b[ou]ght a l[o]ng str[aw]."],
+           "D[aw]n b[ou]ght a l[o]ng str[aw].",
+           "The d[au]ghter c[au]ght a m[o]th.",
+           "S[au]l b[ou]ght s[au]ce for the h[aw]k.",
+           "We th[ou]ght the cl[o]th was s[o]ft.",
+           "The b[o]ss's d[au]ghter t[au]ght."],
     "ow": ["J[oe] w[o]ke and dr[o]ve h[o]me al[o]ne.",
-           "Sl[o]w b[oa]ts g[o] by the c[oa]st."],
+           "Sl[o]w b[oa]ts g[o] by the c[oa]st.",
+           "R[o]se ch[o]se a r[o]be and a c[oa]t.",
+           "The g[oa]t d[o]zed by the r[oa]d.",
+           "Bl[ow] the sn[ow] off the b[oa]t.",
+           "J[oe] wr[o]te a n[o]te by the st[o]ve."],
     "uh": ["L[oo]k at the g[oo]d b[oo]k by the w[oo]ds.",
-           "I sh[ou]ld p[u]t the w[oo]l h[oo]d on."],
+           "I sh[ou]ld p[u]t the w[oo]l h[oo]d on.",
+           "The c[oo]k t[oo]k a h[oo]k from the h[oo]d.",
+           "P[u]sh the b[u]sh and l[oo]k.",
+           "Br[oo]k st[oo]d on one f[oo]t.",
+           "We sh[ou]ld c[oo]k with s[u]gar."],
     "uw": ["The n[ew] f[oo]d at sch[oo]l was c[oo]l.",
-           "S[ue] m[o]ved her b[oo]ts to the r[oo]m."],
+           "S[ue] m[o]ved her b[oo]ts to the r[oo]m.",
+           "Wh[o] m[o]ved my b[oo]ts?",
+           "The g[oo]se ate f[oo]d from a sc[oo]p.",
+           "We m[o]ved the h[oo]ps to the c[oo]p.",
+           "A sp[oo]ky m[oo]se b[oo]ed at the g[oo]se."],
     "ah": ["B[u]d's p[u]p d[u]g in the m[u]d.",
-           "R[u]ss h[u]ng his r[u]g on the b[u]s."],
+           "R[u]ss h[u]ng his r[u]g on the b[u]s.",
+           "The d[u]ck's t[u]b is st[u]ck in s[u]ds.",
+           "Br[u]sh the d[u]st off the tr[u]ck.",
+           "Ch[u]ck c[o]vers the c[u]p.",
+           "G[u]s t[u]cked the p[u]p in a r[u]g."],
     "er": ["The b[ir]d h[ear]d the n[ur]se's w[or]d.",
-           "F[ir]st, t[ur]n the sh[ir]t and c[ur]l the f[ur]."],
+           "F[ir]st, t[ur]n the sh[ir]t and c[ur]l the f[ur].",
+           "H[er] th[ir]d sk[ir]t is d[ir]ty.",
+           "The cl[er]k w[or]ked on Th[ur]sday.",
+           "B[er]t s[er]ved th[ir]ty b[ur]gers.",
+           "P[ear]l l[ear]ned to t[ur]n the c[ur]ve."],
 }
 
 _ALLOWED = re.compile(r"[A-Za-z']")
@@ -69,6 +118,11 @@ class Word:
         if rest.startswith("GH"):
             rest = rest[2:]
         if rest.startswith("TH") and _VOWEL_GROUPS.match(rest[2:3]):  # "father", "other": voiced th
+            return False
+        spelled = self.letters[slice(*self.vowel_span)] if self.vowel_span else ""
+        if rest == "S" and len(spelled) >= 2:  # "trees", "keys", "shoes": plural -s is /z/
+            return False
+        if rest == "SE" and spelled not in ("EE", "OO", "OU"):  # "please", "rose" (not "geese", "goose")
             return False
         return bool(rest) and rest[0] in _VOICELESS
 

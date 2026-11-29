@@ -1,0 +1,582 @@
+{
+ "man": {
+  "i-1": {
+   "take": "am_adam@0.75",
+   "score": 56
+  },
+  "i-2": {
+   "take": "am_michael@0.9",
+   "score": 69
+  },
+  "i-3": {
+   "take": "am_adam@0.75",
+   "score": 90
+  },
+  "i-4": {
+   "take": "am_puck@0.9",
+   "score": 55
+  },
+  "i-5": {
+   "take": "am_adam@0.75",
+   "score": 84
+  },
+  "i-6": {
+   "take": "am_adam@0.75",
+   "score": 73
+  },
+  "ih-1": {
+   "take": "am_adam@1",
+   "score": 58
+  },
+  "ih-2": {
+   "take": "am_adam@0.75",
+   "score": 67
+  },
+  "ih-3": {
+   "take": "am_adam@0.9",
+   "score": 73
+  },
+  "ih-4": {
+   "take": "am_fenrir@0.9",
+   "score": 67
+  },
+  "ih-5": {
+   "take": "am_adam@1",
+   "score": 60
+  },
+  "ih-6": {
+   "take": "am_adam@0.75",
+   "score": 47
+  },
+  "ey-1": {
+   "take": "am_puck@0.9",
+   "score": 70
+  },
+  "ey-2": {
+   "take": "am_echo@0.9",
+   "score": 63
+  },
+  "ey-3": {
+   "take": "am_adam@0.75",
+   "score": 87
+  },
+  "ey-4": {
+   "take": "am_adam@0.75",
+   "score": 71
+  },
+  "ey-5": {
+   "take": "am_adam@0.75",
+   "score": 63
+  },
+  "ey-6": {
+   "take": "am_michael@0.9",
+   "score": 75
+  },
+  "eh-1": {
+   "take": "am_adam@0.75",
+   "score": 81
+  },
+  "eh-2": {
+   "take": "am_adam@0.75",
+   "score": 54
+  },
+  "eh-3": {
+   "take": "am_adam@1",
+   "score": 89
+  },
+  "eh-4": {
+   "take": "am_adam@1",
+   "score": 75
+  },
+  "eh-5": {
+   "take": "am_liam@0.9",
+   "score": 57
+  },
+  "eh-6": {
+   "take": "am_adam@0.75",
+   "score": 83
+  },
+  "ae-1": {
+   "take": "am_fenrir@0.9",
+   "score": 70
+  },
+  "ae-2": {
+   "take": "am_echo@0.9",
+   "score": 64
+  },
+  "ae-3": {
+   "take": "am_michael@0.9",
+   "score": 77
+  },
+  "ae-4": {
+   "take": "am_michael@0.9",
+   "score": 69
+  },
+  "ae-5": {
+   "take": "am_fenrir@0.9",
+   "score": 64
+  },
+  "ae-6": {
+   "take": "am_michael@0.9",
+   "score": 63
+  },
+  "aa-1": {
+   "take": "am_fenrir@0.9",
+   "score": 42
+  },
+  "aa-2": {
+   "take": "am_fenrir@0.9",
+   "score": 62
+  },
+  "aa-3": {
+   "take": "am_fenrir@0.9",
+   "score": 48
+  },
+  "aa-4": {
+   "take": "am_fenrir@0.9",
+   "score": 65
+  },
+  "aa-5": {
+   "take": "am_echo@0.75",
+   "score": 57
+  },
+  "aa-6": {
+   "take": "am_fenrir@0.9",
+   "score": 72
+  },
+  "ao-1": {
+   "take": "am_echo@0.9",
+   "score": 47
+  },
+  "ao-2": {
+   "take": "am_echo@1",
+   "score": 53
+  },
+  "ao-3": {
+   "take": "am_puck@0.9",
+   "score": 51
+  },
+  "ao-4": {
+   "take": "am_echo@0.9",
+   "score": 54
+  },
+  "ao-5": {
+   "take": "am_echo@0.75",
+   "score": 78
+  },
+  "ao-6": {
+   "take": "am_fenrir@0.9",
+   "score": 46
+  },
+  "ow-1": {
+   "take": "am_onyx@0.9",
+   "score": 64
+  },
+  "ow-2": {
+   "take": "am_echo@1",
+   "score": 70
+  },
+  "ow-3": {
+   "take": "am_echo@0.9",
+   "score": 80
+  },
+  "ow-4": {
+   "take": "am_echo@1",
+   "score": 73
+  },
+  "ow-5": {
+   "take": "am_echo@0.75",
+   "score": 73
+  },
+  "ow-6": {
+   "take": "am_echo@0.75",
+   "score": 81
+  },
+  "uh-1": {
+   "take": "am_adam@0.75",
+   "score": 74
+  },
+  "uh-2": {
+   "take": "am_adam@0.75",
+   "score": 59
+  },
+  "uh-3": {
+   "take": "am_puck@0.9",
+   "score": 47
+  },
+  "uh-4": {
+   "take": "am_adam@0.75",
+   "score": 84
+  },
+  "uh-5": {
+   "take": "am_adam@1",
+   "score": 66
+  },
+  "uh-6": {
+   "take": "am_eric@0.9",
+   "score": 41
+  },
+  "uw-1": {
+   "take": "am_adam@0.9",
+   "score": 58
+  },
+  "uw-2": {
+   "take": "am_echo@1",
+   "score": 57
+  },
+  "uw-3": {
+   "take": "am_echo@0.9",
+   "score": 92
+  },
+  "uw-4": {
+   "take": "am_echo@0.75",
+   "score": 79
+  },
+  "uw-5": {
+   "take": "am_onyx@0.9",
+   "score": 78
+  },
+  "uw-6": {
+   "take": "am_echo@0.9",
+   "score": 93
+  },
+  "ah-1": {
+   "take": "am_michael@0.9",
+   "score": 82
+  },
+  "ah-2": {
+   "take": "am_adam@1",
+   "score": 85
+  },
+  "ah-3": {
+   "take": "am_adam@0.75",
+   "score": 75
+  },
+  "ah-4": {
+   "take": "am_adam@0.75",
+   "score": 93
+  },
+  "ah-5": {
+   "take": "am_onyx@0.9",
+   "score": 74
+  },
+  "ah-6": {
+   "take": "am_adam@1",
+   "score": 70
+  },
+  "er-1": {
+   "take": "am_onyx@0.9",
+   "score": 57
+  },
+  "er-2": {
+   "take": "am_echo@0.9",
+   "score": 52
+  },
+  "er-3": {
+   "take": "am_eric@0.9",
+   "score": 54
+  },
+  "er-4": {
+   "take": "am_adam@0.75",
+   "score": 53
+  },
+  "er-5": {
+   "take": "am_michael@0.9",
+   "score": 55
+  },
+  "er-6": {
+   "take": "am_michael@0.9",
+   "score": 43
+  }
+ },
+ "woman": {
+  "i-1": {
+   "take": "af_nova@0.9",
+   "score": 64
+  },
+  "i-2": {
+   "take": "af_heart@0.9",
+   "score": 68
+  },
+  "i-3": {
+   "take": "af_sarah@0.9",
+   "score": 91
+  },
+  "i-4": {
+   "take": "af_sky@0.75",
+   "score": 49
+  },
+  "i-5": {
+   "take": "af_sarah@0.75",
+   "score": 79
+  },
+  "i-6": {
+   "take": "af_sarah@0.75",
+   "score": 88
+  },
+  "ih-1": {
+   "take": "af_sarah@1",
+   "score": 57
+  },
+  "ih-2": {
+   "take": "af_aoede@0.9",
+   "score": 44
+  },
+  "ih-3": {
+   "take": "af_bella@0.9",
+   "score": 78
+  },
+  "ih-4": {
+   "take": "af_sky@0.9",
+   "score": 67
+  },
+  "ih-5": {
+   "take": "af_heart@0.9",
+   "score": 35
+  },
+  "ih-6": {
+   "take": "af_sarah@0.75",
+   "score": 42
+  },
+  "ey-1": {
+   "take": "af_sky@0.9",
+   "score": 68
+  },
+  "ey-2": {
+   "take": "af_bella@0.9",
+   "score": 97
+  },
+  "ey-3": {
+   "take": "af_kore@0.9",
+   "score": 89
+  },
+  "ey-4": {
+   "take": "af_bella@0.9",
+   "score": 75
+  },
+  "ey-5": {
+   "take": "af_sky@0.75",
+   "score": 73
+  },
+  "ey-6": {
+   "take": "af_alloy@0.9",
+   "score": 84
+  },
+  "eh-1": {
+   "take": "af_aoede@0.9",
+   "score": 75
+  },
+  "eh-2": {
+   "take": "af_sarah@0.75",
+   "score": 68
+  },
+  "eh-3": {
+   "take": "af_sarah@0.75",
+   "score": 86
+  },
+  "eh-4": {
+   "take": "af_sarah@0.75",
+   "score": 76
+  },
+  "eh-5": {
+   "take": "af_sky@0.9",
+   "score": 89
+  },
+  "eh-6": {
+   "take": "af_sarah@0.75",
+   "score": 72
+  },
+  "ae-1": {
+   "take": "af_sky@1",
+   "score": 64
+  },
+  "ae-2": {
+   "take": "af_sky@0.9",
+   "score": 80
+  },
+  "ae-3": {
+   "take": "af_sky@0.9",
+   "score": 77
+  },
+  "ae-4": {
+   "take": "af_sky@0.75",
+   "score": 54
+  },
+  "ae-5": {
+   "take": "af_sky@1",
+   "score": 65
+  },
+  "ae-6": {
+   "take": "af_sky@0.75",
+   "score": 63
+  },
+  "aa-1": {
+   "take": "af_heart@0.9",
+   "score": 52
+  },
+  "aa-2": {
+   "take": "af_heart@0.9",
+   "score": 43
+  },
+  "aa-3": {
+   "take": "af_heart@0.9",
+   "score": 41
+  },
+  "aa-4": {
+   "take": "af_heart@0.9",
+   "score": 60
+  },
+  "aa-5": {
+   "take": "af_sky@0.9",
+   "score": 39
+  },
+  "aa-6": {
+   "take": "af_heart@0.9",
+   "score": 58
+  },
+  "ao-1": {
+   "take": "af_river@0.9",
+   "score": 49
+  },
+  "ao-2": {
+   "take": "af_nova@0.9",
+   "score": 46
+  },
+  "ao-3": {
+   "take": "af_river@0.9",
+   "score": 55
+  },
+  "ao-4": {
+   "take": "af_river@0.9",
+   "score": 66
+  },
+  "ao-5": {
+   "take": "af_nova@0.9",
+   "score": 77
+  },
+  "ao-6": {
+   "take": "af_sarah@0.9",
+   "score": 55
+  },
+  "ow-1": {
+   "take": "af_nova@0.9",
+   "score": 64
+  },
+  "ow-2": {
+   "take": "af_nova@0.9",
+   "score": 82
+  },
+  "ow-3": {
+   "take": "af_aoede@0.9",
+   "score": 78
+  },
+  "ow-4": {
+   "take": "af_alloy@0.9",
+   "score": 85
+  },
+  "ow-5": {
+   "take": "af_alloy@0.9",
+   "score": 68
+  },
+  "ow-6": {
+   "take": "af_nova@0.9",
+   "score": 84
+  },
+  "uh-1": {
+   "take": "af_sarah@0.9",
+   "score": 76
+  },
+  "uh-2": {
+   "take": "af_nova@0.9",
+   "score": 56
+  },
+  "uh-3": {
+   "take": "af_jessica@0.9",
+   "score": 64
+  },
+  "uh-4": {
+   "take": "af_sky@1",
+   "score": 84
+  },
+  "uh-5": {
+   "take": "af_sky@0.9",
+   "score": 71
+  },
+  "uh-6": {
+   "take": "af_aoede@0.9",
+   "score": 44
+  },
+  "uw-1": {
+   "take": "af_sarah@0.9",
+   "score": 60
+  },
+  "uw-2": {
+   "take": "af_nova@0.9",
+   "score": 50
+  },
+  "uw-3": {
+   "take": "af_nova@0.9",
+   "score": 91
+  },
+  "uw-4": {
+   "take": "af_nova@0.9",
+   "score": 79
+  },
+  "uw-5": {
+   "take": "af_sky@0.9",
+   "score": 80
+  },
+  "uw-6": {
+   "take": "af_nova@0.9",
+   "score": 84
+  },
+  "ah-1": {
+   "take": "af_jessica@0.9",
+   "score": 68
+  },
+  "ah-2": {
+   "take": "af_river@0.9",
+   "score": 95
+  },
+  "ah-3": {
+   "take": "af_sky@0.9",
+   "score": 85
+  },
+  "ah-4": {
+   "take": "af_sky@0.75",
+   "score": 95
+  },
+  "ah-5": {
+   "take": "af_sky@1",
+   "score": 89
+  },
+  "ah-6": {
+   "take": "af_jessica@0.9",
+   "score": 83
+  },
+  "er-1": {
+   "take": "af_kore@0.9",
+   "score": 63
+  },
+  "er-2": {
+   "take": "af_aoede@0.9",
+   "score": 59
+  },
+  "er-3": {
+   "take": "af_kore@0.9",
+   "score": 75
+  },
+  "er-4": {
+   "take": "af_sky@1",
+   "score": 66
+  },
+  "er-5": {
+   "take": "af_sky@0.75",
+   "score": 81
+  },
+  "er-6": {
+   "take": "af_sarah@1",
+   "score": 58
+  }
+ }
+}

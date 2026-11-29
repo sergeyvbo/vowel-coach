@@ -1,0 +1,14 @@
+# Separate environment, only for regenerating the model readings (scripts/make_audio.py).
+#   py -m venv .venv-tts
+#   .venv-tts/Scripts/pip install -r requirements-tts.txt
+#   .venv-tts/Scripts/pip install --no-deps --ignore-requires-python kokoro-onnx==0.6.1
+# (kokoro-onnx declares Python < 3.14 but works on 3.14; --no-deps because it asks for
+#  `phonemizer`, which phonemizer-fork provides.)
+# Model files (Apache 2.0), into models/kokoro/:
+#   https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+#   https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+onnxruntime>=1.20
+phonemizer-fork>=3.3.2
+espeakng-loader>=0.2.4
+soundfile>=0.13
+numpy>=2.0
