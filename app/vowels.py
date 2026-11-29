@@ -54,6 +54,10 @@ class VowelTarget:
     sd_f1: float
     sd_f2: float
     rho: float  # F1-F2 correlation across speakers: tilts the target ellipse
+    dur_ratio: float   # native duration / the speaker's average vowel duration (e.g. /ɪ/ ~0.82, /æ/ ~1.15)
+    sd_log_dur: float  # SD of log(dur_ratio) across native speakers
+    glide: dict | None = None  # diphthongs: native {d1, d2} movement 20% -> 80% (Hz) and sd of its projection
+    f3: dict | None = None     # r-coloured vowels: native F3 {mean, sd}
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -62,7 +66,8 @@ class VowelTarget:
 def get_targets(voice: str) -> list[VowelTarget]:
     if voice not in VOICES:
         raise ValueError(f"voice must be one of {list(VOICES)}")
-    return [VowelTarget(vid, *labels, **{k: _DATA[voice][vid][k] for k in ("f1", "f2", "sd_f1", "sd_f2", "rho")})
+    keys = ("f1", "f2", "sd_f1", "sd_f2", "rho", "dur_ratio", "sd_log_dur", "glide", "f3")
+    return [VowelTarget(vid, *labels, **{k: _DATA[voice][vid][k] for k in keys if k in _DATA[voice][vid]})
             for vid, labels in _LABELS.items()]
 
 

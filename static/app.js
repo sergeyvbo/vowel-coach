@@ -62,6 +62,14 @@ function drawChart() {
     transform: `rotate(-90 14 ${M.t + ph / 2})` }, svg).textContent = "← close      F1 (Hz)      open →";
 
   drawTrapezoid(svg, x, y);
+  const defs = el("defs", {}, svg);
+  for (const [id, cls] of [["arrow-native", "native"], ["arrow-user", "user"]]) {
+    const m = el("marker", { id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6,
+      orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", class: `arrowhead ${cls}` }, m);
+  }
+  // glide arrows can end far outside (e.g. 80% point caught in the transition to the next word)
+  el("rect", { x: M.l, y: M.t, width: pw, height: ph }, el("clipPath", { id: "plot-area" }, defs));
 
   // reference ellipses (faint) and the selected target (green)
   // Contour of equal Mahalanobis distance (ellipse_z), tilted by the F1-F2 correlation:
@@ -76,6 +84,15 @@ function drawChart() {
       pts.push(`${x(f2).toFixed(1)},${y(f1).toFixed(1)}`);
     }
     el("polygon", { class: sel ? "target" : "ref", points: pts.join(" ") }, svg);
+  }
+
+  // native glide of a diphthong: 20% -> 80% movement, centred on the target
+  const sel = state.selected && state.targets.find((t) => t.id === state.selected.id);
+  if (sel?.glide) {
+    const g = sel.glide;
+    el("line", { class: "glide native", x1: x(sel.f2 - g.d2 / 2), y1: y(sel.f1 - g.d1 / 2),
+      x2: x(sel.f2 + g.d2 / 2), y2: y(sel.f1 + g.d1 / 2), "marker-end": "url(#arrow-native)" }, svg)
+      .appendChild(el("title")).textContent = "Average native glide (start → end of the vowel)";
   }
 
   // clickable vowel symbols
@@ -94,6 +111,10 @@ function drawChart() {
   for (let age = hist.length - 1; age >= 0; age--) {
     const opacity = 1 - age / (FADE_ATTEMPTS + 1);
     for (const p of hist[age].points) {
+      if (p.f1_20 != null) {
+        el("line", { class: "glide user", x1: x(p.f2_20), y1: y(p.f1_20), x2: x(p.f2_80), y2: y(p.f1_80),
+          "marker-end": "url(#arrow-user)", opacity: (opacity * 0.8).toFixed(2), "clip-path": "url(#plot-area)" }, svg);
+      }
       const c = el("circle", { class: `pt ${p.color}${age ? " old" : ""}`, cx: x(p.f2), cy: y(p.f1),
         r: age ? 5 : 7, opacity: opacity.toFixed(2) }, svg);
       c.addEventListener("mouseenter", () => showTip(c, p, age));
@@ -140,12 +161,17 @@ function showTip(circle, p, age = 0) {
   const tip = $("tooltip"), wrap = circle.closest(".chart-wrap").getBoundingClientRect();
   const b = circle.getBoundingClientRect();
   const when = age === 0 ? "latest" : age === 1 ? "1 attempt ago" : `${age} attempts ago`;
-  tip.innerHTML = `<b>${p.word}</b> · ${p.score}/100 · ${when}<br>F1 ${p.f1} Hz · F2 ${p.f2} Hz`;
+  let extra = "";
+  if (p.glide) extra = `<br>glide ${Math.round(100 * p.glide.ratio)}% of native`;
+  if (p.length_ms) extra += `<br>vowel ${p.length_ms} ms`;
+  if (p.rhotic) extra += `<br>F3 ${p.rhotic.f3} Hz (natives ~${p.rhotic.native} or lower)`;
+  tip.innerHTML = `<b>${esc(p.word)}</b> · ${p.score}/100 · ${when}<br>F1 ${p.f1} Hz · F2 ${p.f2} Hz${extra}`;
   tip.style.left = `${b.left + b.width / 2 - wrap.left}px`;
   tip.style.top = `${b.top - wrap.top}px`;
   tip.hidden = false;
 }
 const hideTip = () => { $("tooltip").hidden = true; };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---------- practice flow ----------
 
@@ -206,6 +232,7 @@ function renderResult() {
     ? `New personal best for ${state.player.name}!`
     : `${state.player.name}'s best: ${r.best} · ${r.attempts} attempt${r.attempts === 1 ? "" : "s"}`;
   $("best").classList.toggle("new-best", r.new_best);
+  renderChecks(r);
   const list = $("words");
   list.replaceChildren();
   const rows = [
@@ -223,6 +250,29 @@ function renderResult() {
   renderSentence();
   drawChart();
 }
+
+// score breakdown: vowel position, then the extra checks that apply to this vowel
+function renderChecks(r) {
+  const rows = [{ label: "Position", score: r.position_score, color: colorOf(r.position_score),
+                  text: "Where the vowel sits on the chart." }];
+  if (r.glide) rows.push({ label: "Glide", ...r.glide,
+    text: r.glide.scored ? r.glide.hint : `${r.glide.hint} (Shown only: not scored for kids, too hard to measure.)` });
+  if (r.rhotic) rows.push({ label: "R-colour", ...r.rhotic, text: r.rhotic.hint });
+  if (r.length?.pending) rows.push({ label: "Length", score: null, color: "missing", text: r.length.hint });
+  else if (r.length) rows.push({ label: "Length", ...r.length, text: r.length.hint });
+  const list = $("checks");
+  list.replaceChildren();
+  for (const row of rows) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="dot"></span><span class="w"></span><span class="n"></span><span class="h"></span>`;
+    li.querySelector(".dot").classList.add(row.color);
+    li.querySelector(".w").textContent = row.label;
+    li.querySelector(".n").textContent = row.score == null ? "—" : row.score;
+    li.querySelector(".h").textContent = row.text;
+    list.append(li);
+  }
+}
+const colorOf = (score) => (score >= 67 ? "green" : score >= 33 ? "yellow" : "red"); // z 2 / 3 on the score curve
 
 // ---------- recording (raw PCM -> WAV, no codecs) ----------
 

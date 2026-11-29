@@ -89,3 +89,18 @@ button:disabled { opacity: .5; cursor: wait; }
 #words .dot.red { background: var(--red); } #words .dot.missing { background: #ccc; }
 #words .w { font-weight: 600; min-width: 70px; }
 #words .h { color: var(--muted); font-size: .9rem; }
+
+#chart .glide { stroke-width: 2; }
+#chart .glide.native { stroke: var(--green); stroke-dasharray: 5 3; }
+#chart .glide.user { stroke: var(--fg); }
+#chart .arrowhead.native { fill: var(--green); }
+#chart .arrowhead.user { fill: var(--fg); }
+
+#checks { list-style: none; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: auto auto auto 1fr; gap: 4px 10px; align-items: baseline; }
+#checks li { display: contents; }
+#checks .dot { width: 10px; height: 10px; border-radius: 50%; transform: translateY(1px); }
+#checks .dot.green { background: var(--green); } #checks .dot.yellow { background: var(--yellow); }
+#checks .dot.red { background: var(--red); } #checks .dot.missing { background: #ccc; }
+#checks .w { font-weight: 600; }
+#checks .n { font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; }
+#checks .h { color: var(--muted); font-size: .9rem; }

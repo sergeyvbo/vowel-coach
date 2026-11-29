@@ -40,6 +40,8 @@ SENTENCES: dict[str, list[str]] = {
 }
 
 _ALLOWED = re.compile(r"[A-Za-z']")
+_VOWEL_GROUPS = re.compile(r"[AEIOUY]+")
+_VOICELESS = set("PTKFSCX")  # spelling-level guess; enough for this sentence bank
 
 
 @dataclass
@@ -47,6 +49,28 @@ class Word:
     display: str              # as shown to the user, punctuation kept
     letters: str              # cleaned: letters/apostrophes only, upper-case
     vowel_span: tuple[int, int] | None  # [start, end) into `letters`, None if not a target
+
+    @property
+    def syllables(self) -> int:
+        """Rough syllable count from spelling (vowel-letter groups, silent final e)."""
+        w = self.letters.replace("'", "")
+        n = len(_VOWEL_GROUPS.findall(w))
+        if n > 1 and w.endswith("E") and not w.endswith(("LE", "EE")):
+            n -= 1
+        elif n > 1 and w.endswith("ED") and w[-3:-2] not in ("T", "D"):  # slipped, moved
+            n -= 1
+        return max(1, n)
+
+    @property
+    def voiceless_after(self) -> bool:
+        """Is the target vowel followed by a voiceless consonant? ("sat" vs "sad": vowels are
+        shorter before voiceless consonants). Silent "gh" is skipped ("bought")."""
+        rest = self.letters[self.vowel_span[1]:].replace("'", "") if self.vowel_span else ""
+        if rest.startswith("GH"):
+            rest = rest[2:]
+        if rest.startswith("TH") and _VOWEL_GROUPS.match(rest[2:3]):  # "father", "other": voiced th
+            return False
+        return bool(rest) and rest[0] in _VOICELESS
 
 
 @dataclass
@@ -63,6 +87,10 @@ class Sentence:
             "text": self.text,
             "words": [{"text": w.display, "target": w.vowel_span is not None} for w in self.words],
         }
+
+    @property
+    def syllables(self) -> int:
+        return sum(w.syllables for w in self.words)
 
 
 def parse(sentence_id: str, vowel: str, marked: str) -> Sentence:

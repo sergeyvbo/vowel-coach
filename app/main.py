@@ -1,3 +1,4 @@
+import statistics
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -105,30 +106,76 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
         raise HTTPException(400, "Recording is too short")
 
     try:
-        segments = aligner.align_vowels(audio.to_16k(sound), sent)
+        alignment = aligner.align(audio.to_16k(sound), sent)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    segments = alignment.segments
 
-    points, missing = [], []
-    for seg in segments:
-        fm = formants.measure(sound, seg.start, seg.end, MAX_FORMANT_HZ[voice])
-        if fm is None or seg.confidence < scoring.MIN_CONFIDENCE:
+    # speaking rate: time per syllable outside the scored vowels (so a sentence full of long
+    # vowels doesn't inflate its own yardstick)
+    # vowel length: the aligner's rough interval tightened to the loud vowel nucleus
+    durs = [(lambda a, b: b - a)(*formants.refine_bounds(sound, seg.start, seg.end, scoring.LENGTH_REFINE_DB))
+            for seg in segments]
+    vowel_time = sum(durs)
+    rate = (alignment.speech_sec - vowel_time) / sent.syllables
+    last_word = len(sent.words) - 1
+
+    points, missing, lengths = [], [], []
+    for seg, dur in zip(segments, durs):
+        m = formants.measure_full(sound, seg.start, seg.end, MAX_FORMANT_HZ[voice])
+        if m is None or seg.confidence < scoring.MIN_CONFIDENCE:
             missing.append({"word": seg.word, "word_index": seg.word_index})
             continue
-        f1, f2 = fm
-        z = scoring.z_distance(f1, f2, target)
-        points.append({
+        z = scoring.z_distance(m.f1, m.f2, target)
+        pos_score = scoring.score(z)
+        extra = scoring.glide_check(m.glide, target) or scoring.rhotic_check(m.f3, target)
+        counted = extra and extra.get("scored", True)
+        word_score = round((pos_score + extra["score"]) / 2) if counted else pos_score
+        hint = scoring.hint(m.f1, m.f2, target)
+        if extra and extra["color"] != "green":
+            hint = extra["hint"] if hint == "On target." else f"{hint} {extra['hint']}"
+        p = {
             "word": seg.word, "word_index": seg.word_index,
-            "f1": round(f1), "f2": round(f2),
+            "f1": round(m.f1), "f2": round(m.f2),
             "start": round(seg.start, 3), "end": round(seg.end, 3),
-            "z": round(z, 2), "color": scoring.color(z), "score": scoring.score(z),
-            "hint": scoring.hint(f1, f2, target),
-            "confidence": round(seg.confidence, 2),
-        })
+            "z": round(z, 2), "color": scoring.color(z), "position_score": pos_score,
+            "score": word_score, "hint": hint, "confidence": round(seg.confidence, 2),
+        }
+        p["length_ms"] = round(1000 * dur)
+        if target.glide and m.glide:
+            p.update(f1_20=round(m.f1_20), f2_20=round(m.f2_20), f1_80=round(m.f1_80), f2_80=round(m.f2_80))
+        if extra:
+            p["glide" if target.glide else "rhotic"] = extra
+        points.append(p)
+        # phrase-final words are lengthened by everyone; leave them out of the length check
+        if seg.word_index != last_word and rate > 0.02:
+            lengths.append(scoring.word_log_length(dur, rate,
+                                                   sent.words[seg.word_index].voiceless_after))
 
-    total = round(sum(p["score"] for p in points) / len(segments)) if segments else 0
-    stats, new_best = players.record_score(player.id, sent.vowel, total)
+    quality = sum(p["score"] for p in points) / len(segments) if segments else 0
+    length = None
+    if lengths:
+        targets = {t.id: t for t in get_targets(voice)}
+        base = scoring.length_baseline(player.lengths, targets, sent.vowel)
+        if base:
+            length = {**scoring.length_check(lengths, base[0], target), "baseline_vowels": base[1]}
+        else:
+            length = {"pending": True, "hint": "Length check unlocks after you practise one more vowel."}
+    total = round((1 - scoring.LENGTH_WEIGHT) * quality + scoring.LENGTH_WEIGHT * length["score"]
+                  if length and "score" in length else quality)
+
+    summary = {}
+    for key in ("glide", "rhotic"):
+        checks = [p[key] for p in points if key in p]
+        if checks:
+            sc = round(statistics.mean(c["score"] for c in checks))
+            summary[key] = {"score": sc, "color": scoring.color_of_score(sc),
+                            "scored": checks[0].get("scored", True),
+                            "hint": min(checks, key=lambda c: c["score"])["hint"]}
+    stats, new_best = players.record_score(player.id, sent.vowel, total, lengths)
     return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total,
+            "position_score": round(sum(p["position_score"] for p in points) / len(segments)) if segments else 0,
+            "length": length, **summary,
             "points": points, "missing": missing, "target": target.to_dict(),
             "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
             "new_best": new_best}

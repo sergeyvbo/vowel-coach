@@ -15,6 +15,7 @@ DATA_FILE = Path(os.environ.get("VOWEL_COACH_DATA",
 SEXES = ("male", "female")
 AGES = ("adult", "kid")
 MAX_NAME = 30
+LENGTH_HISTORY = 30  # per vowel: last N word lengths (log, rate-normalized) -- the player's length baseline
 
 _lock = threading.Lock()
 
@@ -34,6 +35,7 @@ class Player:
     age: str
     created: str
     stats: dict[str, VowelStats] = field(default_factory=dict)
+    lengths: dict[str, list[float]] = field(default_factory=dict)
 
     @property
     def voice(self) -> str:
@@ -122,8 +124,9 @@ def delete_player(player_id: str) -> None:
         _save(remaining)
 
 
-def record_score(player_id: str, vowel: str, score: int) -> tuple[VowelStats, bool]:
-    """Count the attempt; returns (stats, is_new_best)."""
+def record_score(player_id: str, vowel: str, score: int,
+                 lengths: list[float] | None = None) -> tuple[VowelStats, bool]:
+    """Count the attempt and remember its word lengths; returns (stats, is_new_best)."""
     with _lock:
         players = _load()
         player = next((p for p in players if p.id == player_id), None)
@@ -134,5 +137,9 @@ def record_score(player_id: str, vowel: str, score: int) -> tuple[VowelStats, bo
         new_best = score > st.best
         if new_best:
             st.best, st.best_at = score, _now()
+        if lengths:
+            hist = player.lengths.setdefault(vowel, [])
+            hist.extend(round(x, 4) for x in lengths)
+            del hist[:-LENGTH_HISTORY]
         _save(players)
         return st, new_best

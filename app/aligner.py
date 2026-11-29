@@ -19,6 +19,7 @@ MODEL_NAME = "facebook/wav2vec2-base-960h"
 SAMPLE_RATE = 16000
 FRAME_SEC = 320 / SAMPLE_RATE  # wav2vec2 conv stride = 20 ms
 MAX_VOWEL_SEC = 0.30
+PAUSE_FRAMES = 8  # a blank run longer than this (160 ms) inside the sentence is a pause, not speech
 START_AFTER_PREV = True
 
 _lock = threading.Lock()
@@ -95,7 +96,26 @@ def _ctc_viterbi(log_probs: np.ndarray, tokens: list[int], blank: int) -> np.nda
     return np.where(states % 2 == 1, (states - 1) // 2, -1)
 
 
+@dataclass
+class Alignment:
+    segments: list[VowelSegment]
+    speech_sec: float  # first to last aligned character, minus pauses: used for speaking-rate normalization
+
+
 def align_vowels(samples_16k: np.ndarray, sentence: Sentence) -> list[VowelSegment]:
+    return align(samples_16k, sentence).segments
+
+
+def _speech_sec(frame_tok: np.ndarray) -> float:
+    voiced = np.flatnonzero(frame_tok >= 0)
+    if not len(voiced):
+        return 0.0
+    gaps = np.diff(voiced) - 1  # blank frames between consecutive aligned frames
+    pause = int(gaps[gaps > PAUSE_FRAMES].sum())
+    return (voiced[-1] - voiced[0] + 1 - pause) * FRAME_SEC
+
+
+def align(samples_16k: np.ndarray, sentence: Sentence) -> Alignment:
     _, processor = _load()
     vocab = processor.tokenizer.get_vocab()
     blank = processor.tokenizer.pad_token_id
@@ -143,4 +163,4 @@ def align_vowels(samples_16k: np.ndarray, sentence: Sentence) -> list[VowelSegme
         frames = [f for f in range(n_frames) if frame_tok[f] in word_toks]
         conf = float(np.mean([log_probs[f, tokens[frame_tok[f]]] for f in frames])) if frames else -99.0
         segments.append(VowelSegment(wi, sentence.words[wi].display.strip(".,!?;:\"()"), start, end, conf))
-    return segments
+    return Alignment(segments, _speech_sec(frame_tok))
