@@ -114,9 +114,8 @@ function drawChart() {
   // model reading (▶ Listen): blue, under the user's points
   // (no glide arrows: they clutter the chart; the tooltip gives the glide share)
   for (const p of state.reading?.points || []) {
-    const c = el("circle", { class: "pt model", cx: x(p.f2), cy: y(p.f1), r: 6 }, svg);
-    c.addEventListener("mouseenter", () => showTip(c, p, 0, "model reading"));
-    c.addEventListener("mouseleave", hideTip);
+    const c = el("circle", { class: "pt model", cx: x(p.f2), cy: y(p.f1), r: 6, "data-w": wkey(p.word) }, svg);
+    hoverDot(c, p, 0, "model reading");
   }
 
   // user's points: oldest first so the latest attempt is drawn on top
@@ -126,12 +125,12 @@ function drawChart() {
     for (const p of hist[age].points) {
       if (p.f1_20 != null) {
         el("line", { class: "glide user", x1: x(p.f2_20), y1: y(p.f1_20), x2: x(p.f2_80), y2: y(p.f1_80),
-          "marker-end": "url(#arrow-user)", opacity: (opacity * 0.8).toFixed(2), "clip-path": "url(#plot-area)" }, svg);
+          "marker-end": "url(#arrow-user)", opacity: (opacity * 0.8).toFixed(2), "clip-path": "url(#plot-area)",
+          "data-w": wkey(p.word) }, svg);
       }
       const c = el("circle", { class: `pt ${p.color}${age ? " old" : ""}`, cx: x(p.f2), cy: y(p.f1),
-        r: age ? 5 : 7, opacity: opacity.toFixed(2) }, svg);
-      c.addEventListener("mouseenter", () => showTip(c, p, age));
-      c.addEventListener("mouseleave", hideTip);
+        r: age ? 5 : 7, opacity: opacity.toFixed(2), "data-w": wkey(p.word) }, svg);
+      hoverDot(c, p, age);
     }
   }
 }
@@ -184,6 +183,28 @@ function showTip(circle, p, age = 0, label = null) {
   tip.hidden = false;
 }
 const hideTip = () => { $("tooltip").hidden = true; };
+
+// ---------- word highlighting: a word in the sentence / word list <-> all its dots ----------
+// keyed by the word itself, so earlier attempts of other sentences with the same word light up too
+
+const wkey = (s) => String(s).toLowerCase().replace(/[^a-z']/g, "");
+
+function highlightWord(key) {
+  $("chart").classList.toggle("focus", Boolean(key));
+  for (const e of document.querySelectorAll("#chart [data-w], #sentence [data-w], #words [data-w]"))
+    e.classList.toggle("hl", Boolean(key) && e.dataset.w === key);
+}
+
+function hoverWord(e, word) {
+  e.dataset.w = wkey(word);
+  e.addEventListener("mouseenter", () => highlightWord(e.dataset.w));
+  e.addEventListener("mouseleave", () => highlightWord(null));
+}
+
+function hoverDot(c, p, age, label = null) {
+  c.addEventListener("mouseenter", () => { highlightWord(wkey(p.word)); showTip(c, p, age, label); });
+  c.addEventListener("mouseleave", () => { highlightWord(null); hideTip(); });
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---------- practice flow ----------
@@ -236,6 +257,7 @@ function renderSentence() {
       const m = document.createElement("mark");
       m.textContent = w.text;
       if (byIdx.has(i)) m.className = byIdx.get(i);
+      hoverWord(m, w.text);
       box.append(m);
     } else box.append(w.text);
   });
@@ -260,6 +282,7 @@ function renderResult() {
     li.innerHTML = `<span class="dot ${row.cls}"></span><span class="w"></span><span class="h"></span>`;
     li.querySelector(".w").textContent = row.word;
     li.querySelector(".h").textContent = row.text;
+    hoverWord(li, row.word);
     list.append(li);
   }
   $("result").hidden = false;
