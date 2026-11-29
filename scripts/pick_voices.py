@@ -9,8 +9,10 @@ See scripts/make_audio.py for the whole workflow.
 
 import argparse
 import json
+import os
 import statistics
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,9 +26,10 @@ def main() -> None:
     a = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
+    tmp = tempfile.mkdtemp()
+    os.environ["VOWEL_COACH_DATA"] = str(Path(tmp) / "players.json")  # before importing the app
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.players import LENGTH_HISTORY
     from app.sentences import _BANK
 
     by_round: dict[int, list[str]] = {}
@@ -40,7 +43,7 @@ def main() -> None:
         if a.only and d.name not in a.only:
             continue
         sex = "female" if d.name.startswith("af_") else "male"
-        history: dict[str, list[float]] = {}  # what the browser would keep
+        pid = c.post("/api/players", json={"name": d.name, "sex": sex, "age": "adult"}).json()["id"]
         res = {}
         for sid in order:
             f = d / f"{sid}.wav"
@@ -48,13 +51,8 @@ def main() -> None:
                 continue
             with open(f, "rb") as fh:
                 r = c.post("/api/analyze", files={"audio": ("t.wav", fh, "audio/wav")},
-                           data={"sentence_id": sid, "sex": sex, "age": "adult",
-                                 "length_history": json.dumps(history)})
+                           data={"sentence_id": sid, "player_id": pid})
             res[sid] = r.json() if r.status_code == 200 else None
-            if res[sid] and res[sid]["lengths"]:
-                h = history.setdefault(res[sid]["vowel"], [])
-                h.extend(res[sid]["lengths"])
-                del h[:-LENGTH_HISTORY]
         ok = [b for b in res.values() if b]
         per_vowel = {}
         for b in ok:

@@ -5,9 +5,6 @@ const MAX_RECORD_SEC = 15;
 const FADE_ATTEMPTS = 10; // an attempt's dots fade out over this many later attempts
 
 const PLAYER_KEY = "vowelCoach.playerId";
-const PLAYERS_KEY = "vowelCoach.players"; // players live in this browser (the server keeps no state)
-const LENGTH_HISTORY = 30; // per vowel: last N word lengths -- the length check's baseline (app/players.py)
-const MAX_NAME = 30;
 
 // history: player id -> vowel id -> results, newest first (index = how many attempts ago)
 const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {} };
@@ -179,7 +176,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // ---------- practice flow ----------
 
 async function loadTargets() {
-  state.targets = await (await fetch(`api/vowels?voice=${voice()}`)).json();
+  state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
   if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id);
   state.result = null;
   $("result").hidden = true;
@@ -200,7 +197,7 @@ async function selectVowel(t) {
 
 async function newSentence() {
   const ex = state.sentence?.vowel === state.selected.id ? `&exclude=${state.sentence.id}` : "";
-  state.sentence = await (await fetch(`api/sentence?vowel=${state.selected.id}${ex}`)).json();
+  state.sentence = await (await fetch(`/api/sentence?vowel=${state.selected.id}${ex}`)).json();
   stopPlayback();
   state.result = null;
   $("result").hidden = true;
@@ -357,16 +354,14 @@ async function analyze(wav) {
     const form = new FormData();
     form.append("audio", wav, "take.wav");
     form.append("sentence_id", state.sentence.id);
-    const p = state.player;
-    form.append("sex", p.sex);
-    form.append("age", p.age);
-    form.append("length_history", JSON.stringify(p.lengths || {}));
-    const res = await fetch("api/analyze", { method: "POST", body: form });
+    form.append("player_id", state.player.id);
+    const res = await fetch("/api/analyze", { method: "POST", body: form });
     const body = await res.json();
-    if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : res.statusText);
-    recordScore(p, body);
+    if (!res.ok) throw new Error(body.detail || res.statusText);
     state.result = body;
-    const hist = ((state.history[p.id] ||= {})[body.vowel] ||= []);
+    const p = state.players.find((x) => x.id === body.player_id);
+    if (p) p.stats[body.vowel] = { ...(p.stats[body.vowel] || {}), best: body.best, attempts: body.attempts };
+    const hist = ((state.history[body.player_id] ||= {})[body.vowel] ||= []);
     hist.unshift(body);
     hist.length = Math.min(hist.length, FADE_ATTEMPTS + 1);
     $("status").textContent = "";
@@ -394,47 +389,25 @@ $("play").addEventListener("click", togglePlay);
 
 // ---------- players ----------
 
-const voiceFor = (sex, age) => (age === "kid" ? "child" : sex === "male" ? "man" : "woman"); // app/vowels.py
-
-function savePlayers() {
-  const plain = state.players.map(({ voice, ...p }) => p);
-  try { localStorage.setItem(PLAYERS_KEY, JSON.stringify(plain)); }
-  catch { $("status").textContent = "Could not save players in this browser (storage full or blocked)."; }
-}
-
-function hydrate(p) {
-  return { stats: {}, lengths: {}, created: new Date().toISOString(), ...p, voice: voiceFor(p.sex, p.age) };
+// a short-lived version kept players in the browser; fold anything it saved back into the server
+async function mergeBrowserPlayers() {
+  const raw = localStorage.getItem("vowelCoach.players");
+  if (!raw) return;
+  try {
+    const res = await fetch("/api/players/merge", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: raw,
+    });
+    if (res.ok) localStorage.removeItem("vowelCoach.players");
+  } catch { /* keep it and retry next time */ }
 }
 
 async function loadPlayers() {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(PLAYERS_KEY)); } catch { /* corrupt: start over */ }
-  if (!Array.isArray(saved)) {
-    // first run in this browser: import players an older (server-side) version saved, if any
-    try { saved = await (await fetch("api/legacy-players")).json(); } catch { saved = []; }
-    if (!Array.isArray(saved)) saved = [];
-    state.players = saved.map(hydrate);
-    savePlayers();
-  } else state.players = saved.map(hydrate);
-  const id = localStorage.getItem(PLAYER_KEY);
-  state.player = state.players.find((p) => p.id === id) || null;
+  await mergeBrowserPlayers();
+  state.players = await (await fetch("/api/players")).json();
+  const saved = localStorage.getItem(PLAYER_KEY);
+  state.player = state.players.find((p) => p.id === saved) || null;
   if (!state.players.length) openPlayerForm();
   renderPlayers();
-}
-
-function recordScore(p, r) {
-  const st = (p.stats[r.vowel] ||= { best: 0, attempts: 0, best_at: null });
-  st.attempts += 1;
-  r.new_best = r.score > st.best;
-  if (r.new_best) { st.best = r.score; st.best_at = new Date().toISOString(); }
-  r.best = st.best;
-  r.attempts = st.attempts;
-  if (r.lengths?.length) {
-    const h = (p.lengths[r.vowel] ||= []);
-    h.push(...r.lengths);
-    h.splice(0, Math.max(0, h.length - LENGTH_HISTORY));
-  }
-  savePlayers();
 }
 
 async function selectPlayer(p, forceReload = false) {
@@ -510,22 +483,17 @@ function closePlayerForm() {
 async function savePlayer(e) {
   e.preventDefault();
   const f = e.target, id = f.dataset.editing;
-  const name = f.elements.name.value.split(/\s+/).filter(Boolean).join(" ");
-  const sex = f.elements.sex.value, age = f.elements.age.value;
-  const err = !name || name.length > MAX_NAME ? `Name must be 1-${MAX_NAME} characters`
-    : state.players.some((p) => p.id !== id && p.name.toLowerCase() === name.toLowerCase())
-      ? `A player named "${name}" already exists` : "";
-  if (err) { $("player-error").textContent = err; return; }
-  let data;
-  if (id) {
-    const old = state.players.find((p) => p.id === id);
-    data = hydrate({ ...old, name, sex, age });
-    state.players = state.players.map((p) => (p.id === id ? data : p));
-  } else {
-    data = hydrate({ id: Math.random().toString(16).slice(2, 10), name, sex, age });
-    state.players.push(data);
+  const body = { name: f.elements.name.value, sex: f.elements.sex.value, age: f.elements.age.value };
+  const res = await fetch(id ? `/api/players/${id}` : "/api/players", {
+    method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    $("player-error").textContent = Array.isArray(data.detail) ? data.detail[0].msg : data.detail || "Could not save";
+    return;
   }
-  savePlayers();
+  if (id) state.players = state.players.map((p) => (p.id === id ? data : p));
+  else state.players.push(data);
   closePlayerForm();
   if (id) delete state.history[id]; // sex/age may have changed the reference; old dots not comparable
   // a new player, or an edit of the active one, becomes the active player
@@ -536,8 +504,9 @@ async function savePlayer(e) {
 
 async function deletePlayer(p) {
   if (!confirm(`Delete ${p.name} and all their high scores?`)) return;
+  const res = await fetch(`/api/players/${p.id}`, { method: "DELETE" });
+  if (!res.ok) return;
   state.players = state.players.filter((x) => x.id !== p.id);
-  savePlayers();
   delete state.history[p.id];
   if (state.player?.id === p.id) {
     state.player = null;
