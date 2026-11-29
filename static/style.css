@@ -104,3 +104,10 @@ button:disabled { opacity: .5; cursor: wait; }
 #checks .w { font-weight: 600; }
 #checks .n { font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; }
 #checks .h { color: var(--muted); font-size: .9rem; }
+
+/* model reading (▶ Listen) */
+:root { --model: #2f6fdb; }
+#chart .pt.model { fill: var(--model); stroke: #fff; stroke-width: 1.5; opacity: .85; }
+#reading { margin: .5rem 0 0; font-size: .9rem; }
+#reading small { color: #666; }
+#reading .dot.model { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--model); margin-right: 6px; }

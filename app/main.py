@@ -1,3 +1,4 @@
+import functools
 import statistics
 import threading
 from contextlib import asynccontextmanager
@@ -6,6 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+import parselmouth
 
 from . import aligner, audio, formants, players, scoring
 from .sentences import get_sentence, pick_sentence
@@ -89,32 +91,11 @@ def delete_player(player_id: str):
 
 # ---------- analysis ----------
 
-@app.post("/api/analyze")
-async def analyze(audio_file: UploadFile = File(..., alias="audio"),
-                  sentence_id: str = Form(...),
-                  player_id: str = Form(...)):
-    try:
-        player = players.get_player(player_id)
-    except KeyError:
-        raise HTTPException(404, "Unknown player")
-    try:
-        sent = get_sentence(sentence_id)
-    except KeyError:
-        raise HTTPException(404, "Unknown sentence")
-    voice = player.voice
+def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] | None) -> dict:
+    """Score one reading of `sent`. length_history = the reader's earlier vowel lengths (None: no
+    length check). Raises ValueError if the sentence can't be aligned."""
     target = get_target(sent.vowel, voice)
-
-    try:
-        sound = audio.load_wav(await audio_file.read())
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, f"Could not read audio: {e}")
-    if sound.duration < 0.5:
-        raise HTTPException(400, "Recording is too short")
-
-    try:
-        alignment = aligner.align(audio.to_16k(sound), sent)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
+    alignment = aligner.align(audio.to_16k(sound), sent)
     segments = alignment.segments
 
     # speaking rate: time per syllable outside the scored vowels (so a sentence full of long
@@ -122,8 +103,7 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
     # vowel length: the aligner's rough interval tightened to the loud vowel nucleus
     durs = [(lambda a, b: b - a)(*formants.refine_bounds(sound, seg.start, seg.end, scoring.LENGTH_REFINE_DB))
             for seg in segments]
-    vowel_time = sum(durs)
-    rate = (alignment.speech_sec - vowel_time) / sent.syllables
+    rate = (alignment.speech_sec - sum(durs)) / sent.syllables
     last_word = len(sent.words) - 1
 
     points, missing, lengths = [], [], []
@@ -146,8 +126,8 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
             "start": round(seg.start, 3), "end": round(seg.end, 3),
             "z": round(z, 2), "color": scoring.color(z), "position_score": pos_score,
             "score": word_score, "hint": hint, "confidence": round(seg.confidence, 2),
+            "length_ms": round(1000 * dur),
         }
-        p["length_ms"] = round(1000 * dur)
         if target.glide and m.glide:
             p.update(f1_20=round(m.f1_20), f2_20=round(m.f2_20), f1_80=round(m.f1_80), f2_80=round(m.f2_80))
         if extra:
@@ -160,9 +140,9 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
 
     quality = sum(p["score"] for p in points) / len(segments) if segments else 0
     length = None
-    if lengths:
+    if lengths and length_history is not None:
         targets = {t.id: t for t in get_targets(voice)}
-        base = scoring.length_baseline(player.lengths, targets, sent.vowel)
+        base = scoring.length_baseline(length_history, targets, sent.vowel)
         if base:
             length = {**scoring.length_check(lengths, base[0], target), "baseline_vowels": base[1]}
         else:
@@ -178,13 +158,65 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
             summary[key] = {"score": sc, "color": scoring.color_of_score(sc),
                             "scored": checks[0].get("scored", True),
                             "hint": min(checks, key=lambda c: c["score"])["hint"]}
-    stats, new_best = players.record_score(player.id, sent.vowel, total, lengths)
     return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total,
             "position_score": round(sum(p["position_score"] for p in points) / len(segments)) if segments else 0,
             "length": length, **summary,
-            "points": points, "missing": missing, "target": target.to_dict(),
-            "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
+            "points": points, "missing": missing, "target": target.to_dict(), "lengths": lengths}
+
+
+@app.post("/api/analyze")
+async def analyze(audio_file: UploadFile = File(..., alias="audio"),
+                  sentence_id: str = Form(...),
+                  player_id: str = Form(...)):
+    try:
+        player = players.get_player(player_id)
+    except KeyError:
+        raise HTTPException(404, "Unknown player")
+    try:
+        sent = get_sentence(sentence_id)
+    except KeyError:
+        raise HTTPException(404, "Unknown sentence")
+    try:
+        sound = audio.load_wav(await audio_file.read())
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"Could not read audio: {e}")
+    if sound.duration < 0.5:
+        raise HTTPException(400, "Recording is too short")
+    try:
+        r = score_take(sound, sent, player.voice, player.lengths)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    stats, new_best = players.record_score(player.id, sent.vowel, r["score"], r.pop("lengths"))
+    return {**r, "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
             "new_best": new_best}
+
+
+@app.get("/api/reading")
+def reading(sentence_id: str, voice: str = "man"):
+    """How the model reading (static/audio, the ▶ Listen button) scores against `voice`'s targets.
+    No length check: that needs the reader's other vowels. Not recorded anywhere."""
+    if voice not in MAX_FORMANT_HZ:
+        raise HTTPException(400, "Unknown voice")
+    try:
+        sent = get_sentence(sentence_id)
+    except KeyError:
+        raise HTTPException(404, "Unknown sentence")
+    path = STATIC / "audio" / ("man" if voice == "man" else "woman") / f"{sentence_id}.flac"
+    if not path.exists():
+        raise HTTPException(404, "No model reading for this sentence")
+    return _reading_cached(sentence_id, voice, path.stat().st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=512)
+def _reading_cached(sentence_id: str, voice: str, _mtime: int) -> dict:
+    sent = get_sentence(sentence_id)
+    path = STATIC / "audio" / ("man" if voice == "man" else "woman") / f"{sentence_id}.flac"
+    try:
+        r = score_take(parselmouth.Sound(str(path)), sent, voice, None)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    r.pop("lengths")
+    return r
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")

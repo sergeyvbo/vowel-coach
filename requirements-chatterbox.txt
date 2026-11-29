@@ -1,0 +1,8 @@
+# Separate environment, only for generating model-reading takes with Chatterbox on an NVIDIA GPU
+# (scripts/chatterbox_takes.py). ~6 GB of downloads (CUDA PyTorch + model weights on first run).
+#   py -m venv .venv-chatterbox
+#   .venv-chatterbox/Scripts/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu130
+#   .venv-chatterbox/Scripts/pip install -r requirements-chatterbox.txt
+# (cu130 builds support RTX 50-series GPUs; older GPUs can use another CUDA index.)
+chatterbox-tts>=0.1.7
+soundfile>=0.13

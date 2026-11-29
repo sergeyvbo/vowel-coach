@@ -7,7 +7,8 @@ const FADE_ATTEMPTS = 10; // an attempt's dots fade out over this many later att
 const PLAYER_KEY = "vowelCoach.playerId";
 
 // history: player id -> vowel id -> results, newest first (index = how many attempts ago)
-const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {} };
+const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {}, reading: null };
+// reading: analysis of the model reading (▶ Listen) of the current sentence, drawn as blue dots
 
 const voice = () => state.player?.voice || "man";
 const attempts = () => (state.player && state.selected && state.history[state.player.id]?.[state.selected.id]) || [];
@@ -22,7 +23,8 @@ function ranges() {
     f1s.push(t.f1 - k * t.sd_f1, t.f1 + k * t.sd_f1);
     f2s.push(t.f2 - k * t.sd_f2, t.f2 + k * t.sd_f2);
   }
-  for (const r of attempts()) for (const p of r.points) { f1s.push(p.f1); f2s.push(p.f2); }
+  for (const r of [...attempts(), ...(state.reading ? [state.reading] : [])])
+    for (const p of r.points) { f1s.push(p.f1); f2s.push(p.f2); }
   return {
     f1: [Math.min(...f1s) - 40, Math.max(...f1s) + 40],
     f2: [Math.min(...f2s) - 100, Math.max(...f2s) + 100],
@@ -106,6 +108,14 @@ function drawChart() {
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") selectVowel(t); });
   }
 
+  // model reading (▶ Listen): blue, under the user's points
+  // (no glide arrows: they clutter the chart; the tooltip gives the glide share)
+  for (const p of state.reading?.points || []) {
+    const c = el("circle", { class: "pt model", cx: x(p.f2), cy: y(p.f1), r: 6 }, svg);
+    c.addEventListener("mouseenter", () => showTip(c, p, 0, "model reading"));
+    c.addEventListener("mouseleave", hideTip);
+  }
+
   // user's points: oldest first so the latest attempt is drawn on top
   const hist = attempts();
   for (let age = hist.length - 1; age >= 0; age--) {
@@ -157,10 +167,10 @@ function drawTrapezoid(svg, x, y) {
     el("text", { class: "trap-label", x: lx, y: ly - 8, "text-anchor": anchor }, svg).textContent = label;
 }
 
-function showTip(circle, p, age = 0) {
+function showTip(circle, p, age = 0, label = null) {
   const tip = $("tooltip"), wrap = circle.closest(".chart-wrap").getBoundingClientRect();
   const b = circle.getBoundingClientRect();
-  const when = age === 0 ? "latest" : age === 1 ? "1 attempt ago" : `${age} attempts ago`;
+  const when = label || (age === 0 ? "latest" : age === 1 ? "1 attempt ago" : `${age} attempts ago`);
   let extra = "";
   if (p.glide) extra = `<br>glide ${Math.round(100 * p.glide.ratio)}% of native`;
   if (p.length_ms) extra += `<br>vowel ${p.length_ms} ms`;
@@ -180,6 +190,7 @@ async function loadTargets() {
   if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id);
   state.result = null;
   $("result").hidden = true;
+  clearReading();
   drawChart();
   renderSentence();
 }
@@ -199,6 +210,7 @@ async function newSentence() {
   const ex = state.sentence?.vowel === state.selected.id ? `&exclude=${state.sentence.id}` : "";
   state.sentence = await (await fetch(`/api/sentence?vowel=${state.selected.id}${ex}`)).json();
   stopPlayback();
+  clearReading();
   state.result = null;
   $("result").hidden = true;
   $("status").textContent = "";
@@ -285,11 +297,37 @@ function togglePlay() {
   if (!modelAudio.paused) { modelAudio.pause(); return; }
   // no child voice: kids hear the female reading
   const group = voice() === "man" ? "man" : "woman";
-  const src = `audio/${group}/${state.sentence.id}.mp3`;
+  const src = `audio/${group}/${state.sentence.id}.flac`;
   if (!modelAudio.src.endsWith(src)) modelAudio.src = src;
   modelAudio.currentTime = 0;
   modelAudio.play().then(() => { $("play").textContent = "■ Stop"; })
     .catch(() => { $("status").textContent = "No model reading for this sentence yet."; });
+  showReading();
+}
+
+// score the model reading against the current player's targets and draw it in blue
+async function showReading() {
+  const sid = state.sentence.id, v = voice();
+  if (state.reading?.sentence_id === sid && state.reading.voice === v) return;
+  $("reading").hidden = false;
+  $("reading").textContent = "Model reading: analysing…";
+  try {
+    const res = await fetch(`/api/reading?sentence_id=${encodeURIComponent(sid)}&voice=${v}`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || res.statusText);
+    if (state.sentence?.id !== sid || voice() !== v) return; // moved on meanwhile
+    state.reading = { ...body, voice: v };
+    $("reading").innerHTML = `<span class="dot model"></span>Model reading: <b>${body.score}</b>/100 ` +
+      `<small>(blue dots; position, glide and r-colour — no length check)</small>`;
+    drawChart();
+  } catch (e) {
+    $("reading").textContent = `Model reading: couldn't analyse (${e.message})`;
+  }
+}
+
+function clearReading() {
+  state.reading = null;
+  $("reading").hidden = true;
 }
 
 function stopPlayback() { if (!modelAudio.paused) modelAudio.pause(); }
