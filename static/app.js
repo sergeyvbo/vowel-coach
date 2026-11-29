@@ -56,6 +56,8 @@ function drawChart() {
   el("text", { class: "axis-label", x: 14, y: M.t + ph / 2, "text-anchor": "middle",
     transform: `rotate(-90 14 ${M.t + ph / 2})` }, svg).textContent = "← close      F1 (Hz)      open →";
 
+  drawTrapezoid(svg, x, y);
+
   // reference ellipses (faint) and the selected target (green)
   for (const t of state.targets) {
     const sel = state.selected && t.id === state.selected.id;
@@ -87,6 +89,40 @@ function drawChart() {
       c.addEventListener("mouseleave", hideTip);
     }
   }
+}
+
+// IPA-style vowel trapezoid, anchored on the current reference group's corner vowels:
+// close-front /i/, open-front /æ/, open-back /ɑ/, and the backmost of /u ɔ oʊ/.
+function drawTrapezoid(svg, x, y) {
+  const t = Object.fromEntries(state.targets.map((v) => [v.id, v]));
+  if (!t.i || !t.ae || !t.aa || !t.uw) return;
+  const PAD = 0.6; // push the frame ~0.6 SD outside the corner vowels so symbols don't sit on lines
+  const close = Math.min(t.i.f1, t.uw.f1) - PAD * t.i.sd_f1;
+  const open = t.aa.f1 + PAD * t.aa.sd_f1;
+  const front = t.i.f2 + PAD * t.i.sd_f2;
+  const back = Math.min(t.uw.f2, t.ao?.f2 ?? Infinity, t.ow?.f2 ?? Infinity) - PAD * t.uw.sd_f2;
+  const frontOpen = t.ae.f2 + PAD * t.ae.sd_f2;
+
+  const P = { tl: [x(front), y(close)], tr: [x(back), y(close)],
+              br: [x(back), y(open)], bl: [x(frontOpen), y(open)] };
+  const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  const line = (a, b, cls = "trap-inner") =>
+    el("line", { class: cls, x1: a[0], y1: a[1], x2: b[0], y2: b[1] }, svg);
+
+  el("polygon", { class: "trap", points: [P.tl, P.tr, P.br, P.bl].map((p) => p.join(",")).join(" ") }, svg);
+  // close-mid and open-mid lines at 1/3 and 2/3 of the height (IPA layout)
+  const heights = [["Close", 0], ["Close-mid", 1 / 3], ["Open-mid", 2 / 3], ["Open", 1]];
+  for (const [, k] of heights.slice(1, 3)) line(lerp(P.tl, P.bl, k), lerp(P.tr, P.br, k));
+  // central line: from mid of the close edge to mid of the open edge
+  const cTop = lerp(P.tl, P.tr, 0.5), cBot = lerp(P.bl, P.br, 0.5);
+  line(cTop, cBot);
+
+  for (const [label, k] of heights) {
+    const [lx, ly] = lerp(P.tl, P.bl, k);
+    el("text", { class: "trap-label", x: lx - 6, y: ly + 4, "text-anchor": "end" }, svg).textContent = label;
+  }
+  for (const [label, [lx, ly], anchor] of [["Front", P.tl, "start"], ["Central", cTop, "middle"], ["Back", P.tr, "end"]])
+    el("text", { class: "trap-label", x: lx, y: ly - 8, "text-anchor": anchor }, svg).textContent = label;
 }
 
 function showTip(circle, p, age = 0) {

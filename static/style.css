@@ -19,6 +19,9 @@ main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr)
 #chart .grid { stroke: #eeece6; }
 #chart .tick { fill: var(--muted); font-size: 11px; }
 #chart .axis-label { fill: var(--muted); font-size: 12px; }
+#chart .trap { fill: none; stroke: #9a978e; stroke-width: 1.5; stroke-linejoin: round; }
+#chart .trap-inner { stroke: #c9c6bd; stroke-width: 1; }
+#chart .trap-label { fill: var(--muted); font-size: 10px; letter-spacing: .02em; }
 #chart .ref { fill: none; stroke: #c9c6bd; stroke-dasharray: 3 3; }
 #chart .vowel { cursor: pointer; }
 #chart .vowel text { font-size: 20px; text-anchor: middle; dominant-baseline: central; fill: var(--fg); }
