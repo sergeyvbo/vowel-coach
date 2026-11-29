@@ -1,0 +1,393 @@
+const $ = (id) => document.getElementById(id);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const W = 640, H = 500, M = { l: 56, r: 20, t: 36, b: 52 };
+const MAX_RECORD_SEC = 15;
+const FADE_ATTEMPTS = 10; // an attempt's dots fade out over this many later attempts
+
+const PLAYER_KEY = "vowelCoach.playerId";
+
+// history: player id -> vowel id -> results, newest first (index = how many attempts ago)
+const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {} };
+
+const voice = () => state.player?.voice || "man";
+const attempts = () => (state.player && state.selected && state.history[state.player.id]?.[state.selected.id]) || [];
+
+// ---------- chart ----------
+
+function ranges() {
+  const f1s = state.targets.map((t) => t.f1), f2s = state.targets.map((t) => t.f2);
+  for (const r of attempts()) for (const p of r.points) { f1s.push(p.f1); f2s.push(p.f2); }
+  return {
+    f1: [Math.min(...f1s) - 120, Math.max(...f1s) + 150],
+    f2: [Math.min(...f2s) - 300, Math.max(...f2s) + 300],
+  };
+}
+
+function el(name, attrs = {}, parent) {
+  const e = document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function drawChart() {
+  const svg = $("chart");
+  svg.replaceChildren();
+  if (!state.targets.length) return;
+  const r = ranges();
+  const pw = W - M.l - M.r, ph = H - M.t - M.b;
+  // Front (high F2) on the left, close (low F1) at the top.
+  const x = (f2) => M.l + ((r.f2[1] - f2) / (r.f2[1] - r.f2[0])) * pw;
+  const y = (f1) => M.t + ((f1 - r.f1[0]) / (r.f1[1] - r.f1[0])) * ph;
+  const sx = pw / (r.f2[1] - r.f2[0]), sy = ph / (r.f1[1] - r.f1[0]);
+
+  // grid + ticks
+  for (let f = Math.ceil(r.f2[0] / 250) * 250; f <= r.f2[1]; f += 250) {
+    el("line", { class: "grid", x1: x(f), x2: x(f), y1: M.t, y2: H - M.b }, svg);
+    if (f % 500 === 0) el("text", { class: "tick", x: x(f), y: H - M.b + 16, "text-anchor": "middle" }, svg).textContent = f;
+  }
+  for (let f = Math.ceil(r.f1[0] / 100) * 100; f <= r.f1[1]; f += 100) {
+    el("line", { class: "grid", x1: M.l, x2: W - M.r, y1: y(f), y2: y(f) }, svg);
+    el("text", { class: "tick", x: M.l - 8, y: y(f) + 4, "text-anchor": "end" }, svg).textContent = f;
+  }
+  el("rect", { class: "axis", x: M.l, y: M.t, width: pw, height: ph, fill: "none" }, svg);
+  el("text", { class: "axis-label", x: M.l + pw / 2, y: H - 12, "text-anchor": "middle" }, svg)
+    .textContent = "← front      F2 (Hz)      back →";
+  el("text", { class: "axis-label", x: 14, y: M.t + ph / 2, "text-anchor": "middle",
+    transform: `rotate(-90 14 ${M.t + ph / 2})` }, svg).textContent = "← close      F1 (Hz)      open →";
+
+  // reference ellipses (faint) and the selected target (green)
+  for (const t of state.targets) {
+    const sel = state.selected && t.id === state.selected.id;
+    el("ellipse", {
+      class: sel ? "target" : "ref", cx: x(t.f2), cy: y(t.f1),
+      rx: t.ellipse_z * t.sd_f2 * sx, ry: t.ellipse_z * t.sd_f1 * sy,
+    }, svg);
+  }
+
+  // clickable vowel symbols
+  for (const t of state.targets) {
+    const g = el("g", { class: "vowel" + (state.selected?.id === t.id ? " selected" : ""), tabindex: 0,
+      role: "button", "aria-label": `${t.ipa} as in ${t.keyword}` }, svg);
+    el("circle", { cx: x(t.f2), cy: y(t.f1), r: 18 }, g);
+    el("text", { x: x(t.f2), y: y(t.f1) }, g).textContent = t.ipa;
+    el("title", {}, g).textContent = `${t.ipa} — ${t.keyword} (“${t.example}”)`;
+    g.addEventListener("click", () => selectVowel(t));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") selectVowel(t); });
+  }
+
+  // user's points: oldest first so the latest attempt is drawn on top
+  const hist = attempts();
+  for (let age = hist.length - 1; age >= 0; age--) {
+    const opacity = 1 - age / (FADE_ATTEMPTS + 1);
+    for (const p of hist[age].points) {
+      const c = el("circle", { class: `pt ${p.color}${age ? " old" : ""}`, cx: x(p.f2), cy: y(p.f1),
+        r: age ? 5 : 7, opacity: opacity.toFixed(2) }, svg);
+      c.addEventListener("mouseenter", () => showTip(c, p, age));
+      c.addEventListener("mouseleave", hideTip);
+    }
+  }
+}
+
+function showTip(circle, p, age = 0) {
+  const tip = $("tooltip"), wrap = circle.closest(".chart-wrap").getBoundingClientRect();
+  const b = circle.getBoundingClientRect();
+  const when = age === 0 ? "latest" : age === 1 ? "1 attempt ago" : `${age} attempts ago`;
+  tip.innerHTML = `<b>${p.word}</b> · ${p.score}/100 · ${when}<br>F1 ${p.f1} Hz · F2 ${p.f2} Hz`;
+  tip.style.left = `${b.left + b.width / 2 - wrap.left}px`;
+  tip.style.top = `${b.top - wrap.top}px`;
+  tip.hidden = false;
+}
+const hideTip = () => { $("tooltip").hidden = true; };
+
+// ---------- practice flow ----------
+
+async function loadTargets() {
+  state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
+  if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id);
+  state.result = null;
+  $("result").hidden = true;
+  drawChart();
+  renderSentence();
+}
+
+async function selectVowel(t) {
+  state.selected = t;
+  state.result = null;
+  $("intro").hidden = true;
+  $("practice").hidden = false;
+  $("v-ipa").textContent = `/${t.ipa}/`;
+  $("v-name").textContent = `${t.keyword} — as in “${t.example}”`;
+  renderPlayers();
+  await newSentence();
+}
+
+async function newSentence() {
+  const ex = state.sentence?.vowel === state.selected.id ? `&exclude=${state.sentence.id}` : "";
+  state.sentence = await (await fetch(`/api/sentence?vowel=${state.selected.id}${ex}`)).json();
+  state.result = null;
+  $("result").hidden = true;
+  $("status").textContent = "";
+  renderSentence();
+  drawChart();
+}
+
+function renderSentence() {
+  const box = $("sentence");
+  box.replaceChildren();
+  if (!state.sentence) return;
+  const byIdx = new Map();
+  if (state.result) {
+    for (const p of state.result.points) byIdx.set(p.word_index, p.color);
+    for (const m of state.result.missing) byIdx.set(m.word_index, "missing");
+  }
+  state.sentence.words.forEach((w, i) => {
+    if (i) box.append(" ");
+    if (w.target) {
+      const m = document.createElement("mark");
+      m.textContent = w.text;
+      if (byIdx.has(i)) m.className = byIdx.get(i);
+      box.append(m);
+    } else box.append(w.text);
+  });
+}
+
+function renderResult() {
+  const r = state.result;
+  $("score").textContent = r.score;
+  $("best").textContent = r.new_best
+    ? `New personal best for ${state.player.name}!`
+    : `${state.player.name}'s best: ${r.best} · ${r.attempts} attempt${r.attempts === 1 ? "" : "s"}`;
+  $("best").classList.toggle("new-best", r.new_best);
+  const list = $("words");
+  list.replaceChildren();
+  const rows = [
+    ...r.points.map((p) => ({ i: p.word_index, word: p.word, cls: p.color, text: `${p.score}/100 — ${p.hint}` })),
+    ...r.missing.map((m) => ({ i: m.word_index, word: m.word, cls: "missing", text: "Couldn't measure — say it clearly and try again." })),
+  ].sort((a, b) => a.i - b.i);
+  for (const row of rows) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="dot ${row.cls}"></span><span class="w"></span><span class="h"></span>`;
+    li.querySelector(".w").textContent = row.word;
+    li.querySelector(".h").textContent = row.text;
+    list.append(li);
+  }
+  $("result").hidden = false;
+  renderSentence();
+  drawChart();
+}
+
+// ---------- recording (raw PCM -> WAV, no codecs) ----------
+
+let rec = null;
+
+async function startRecording() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    // browser "voice processing" distorts formants; turn it off
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+  });
+  const ctx = new AudioContext();
+  await ctx.audioWorklet.addModule("recorder-worklet.js");
+  const src = ctx.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(ctx, "recorder");
+  const chunks = [];
+  node.port.onmessage = (e) => chunks.push(e.data);
+  const mute = ctx.createGain();
+  mute.gain.value = 0;
+  src.connect(node).connect(mute).connect(ctx.destination);
+  rec = { stream, ctx, chunks, timer: setTimeout(stopRecording, MAX_RECORD_SEC * 1000) };
+  $("rec").textContent = "■ Stop";
+  $("rec").classList.add("recording");
+  $("status").textContent = "Recording… read the sentence, then press Stop.";
+}
+
+async function stopRecording() {
+  if (!rec) return;
+  const { stream, ctx, chunks, timer } = rec;
+  rec = null;
+  clearTimeout(timer);
+  stream.getTracks().forEach((t) => t.stop());
+  const rate = ctx.sampleRate;
+  await ctx.close();
+  $("rec").textContent = "● Record";
+  $("rec").classList.remove("recording");
+
+  const wav = encodeWav(chunks, rate);
+  await analyze(wav);
+}
+
+function encodeWav(chunks, rate) {
+  const n = chunks.reduce((s, c) => s + c.length, 0);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const c of chunks) for (const s of c) { v.setInt16(o, Math.max(-1, Math.min(1, s)) * 0x7fff, true); o += 2; }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+async function analyze(wav) {
+  $("status").textContent = "Analyzing… (first run loads the speech model)";
+  $("rec").disabled = true;
+  try {
+    const form = new FormData();
+    form.append("audio", wav, "take.wav");
+    form.append("sentence_id", state.sentence.id);
+    form.append("player_id", state.player.id);
+    const res = await fetch("/api/analyze", { method: "POST", body: form });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || res.statusText);
+    state.result = body;
+    const p = state.players.find((x) => x.id === body.player_id);
+    if (p) p.stats[body.vowel] = { ...(p.stats[body.vowel] || {}), best: body.best, attempts: body.attempts };
+    const hist = ((state.history[body.player_id] ||= {})[body.vowel] ||= []);
+    hist.unshift(body);
+    hist.length = Math.min(hist.length, FADE_ATTEMPTS + 1);
+    $("status").textContent = "";
+    renderResult();
+    renderPlayers();
+  } catch (e) {
+    $("status").textContent = `Error: ${e.message}`;
+  } finally {
+    $("rec").disabled = !state.player;
+  }
+}
+
+// ---------- wiring ----------
+
+$("rec").addEventListener("click", () => {
+  if (!state.player) { $("status").textContent = "Pick a player first."; return; }
+  if (rec) stopRecording();
+  else startRecording().catch((e) => { $("status").textContent = `Microphone error: ${e.message}`; });
+});
+$("retry").addEventListener("click", () => {
+  state.result = null; $("result").hidden = true; renderSentence(); drawChart(); startRecording();
+});
+$("new-sentence").addEventListener("click", newSentence);
+
+// ---------- players ----------
+
+async function loadPlayers() {
+  state.players = await (await fetch("/api/players")).json();
+  const saved = localStorage.getItem(PLAYER_KEY);
+  state.player = state.players.find((p) => p.id === saved) || null;
+  if (!state.players.length) openPlayerForm();
+  renderPlayers();
+}
+
+async function selectPlayer(p, forceReload = false) {
+  if (rec) return; // don't switch mid-recording
+  const voiceChanged = forceReload || voice() !== p.voice;
+  state.player = p;
+  localStorage.setItem(PLAYER_KEY, p.id);
+  state.result = null;
+  $("result").hidden = true;
+  $("status").textContent = "";
+  renderPlayers();
+  if (voiceChanged) await loadTargets(); // kids/women/men have different target positions
+  else { drawChart(); renderSentence(); }
+}
+
+function renderPlayers() {
+  const list = $("players");
+  list.replaceChildren();
+  const v = state.selected;
+  $("players-vowel").textContent = v ? `high scores for /${v.ipa}/` : "pick a vowel to see high scores";
+  const top = v ? Math.max(0, ...state.players.map((p) => p.stats[v.id]?.best || 0)) : 0;
+
+  for (const p of state.players) {
+    const st = v && p.stats[v.id];
+    const active = state.player?.id === p.id;
+    const li = document.createElement("li");
+    li.className = "player" + (active ? " active" : "");
+    li.innerHTML = `
+      <button class="pick" aria-pressed="${active}">
+        <span class="avatar"></span>
+        <span class="who"><b></b><small></small></span>
+        <span class="best"></span>
+      </button>
+      <button class="icon edit" title="Edit player" aria-label="Edit player">✎</button>
+      <button class="icon del" title="Delete player" aria-label="Delete player">×</button>`;
+    const avatar = li.querySelector(".avatar");
+    avatar.textContent = p.name.slice(0, 1).toUpperCase();
+    avatar.dataset.voice = p.voice;
+    li.querySelector(".who b").textContent = p.name;
+    li.querySelector(".who small").textContent = `${p.age} · ${p.sex}`;
+    const best = li.querySelector(".best");
+    if (st?.attempts) {
+      best.textContent = `${top > 0 && st.best === top ? "👑 " : ""}${st.best}`;
+      best.title = `${st.attempts} attempt${st.attempts === 1 ? "" : "s"}`;
+    } else best.textContent = v ? "—" : "";
+    li.querySelector(".pick").addEventListener("click", () => selectPlayer(p));
+    li.querySelector(".edit").addEventListener("click", () => openPlayerForm(p));
+    li.querySelector(".del").addEventListener("click", () => deletePlayer(p));
+    list.append(li);
+  }
+  if (!rec) $("rec").disabled = !state.player;
+  $("who-practices").textContent = state.player ? `Playing: ${state.player.name}.` : "Pick a player to start.";
+}
+
+function openPlayerForm(p = null) {
+  const f = $("player-form");
+  f.hidden = false;
+  f.dataset.editing = p?.id || "";
+  f.elements.name.value = p?.name || "";
+  f.elements.sex.value = p?.sex || "female";
+  f.elements.age.value = p?.age || "adult";
+  $("player-form-title").textContent = p ? `Edit ${p.name}` : "New player";
+  $("player-error").textContent = "";
+  $("add-player").hidden = true;
+  f.elements.name.focus();
+}
+
+function closePlayerForm() {
+  $("player-form").hidden = true;
+  $("add-player").hidden = false;
+}
+
+async function savePlayer(e) {
+  e.preventDefault();
+  const f = e.target, id = f.dataset.editing;
+  const body = { name: f.elements.name.value, sex: f.elements.sex.value, age: f.elements.age.value };
+  const res = await fetch(id ? `/api/players/${id}` : "/api/players", {
+    method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    $("player-error").textContent = Array.isArray(data.detail) ? data.detail[0].msg : data.detail || "Could not save";
+    return;
+  }
+  if (id) state.players = state.players.map((p) => (p.id === id ? data : p));
+  else state.players.push(data);
+  closePlayerForm();
+  if (id) delete state.history[id]; // sex/age may have changed the reference; old dots not comparable
+  // a new player, or an edit of the active one, becomes the active player
+  if (!id || state.player?.id === id) {
+    await selectPlayer(data, Boolean(id)); // edited: sex/age may have changed the targets
+  } else renderPlayers();
+}
+
+async function deletePlayer(p) {
+  if (!confirm(`Delete ${p.name} and all their high scores?`)) return;
+  const res = await fetch(`/api/players/${p.id}`, { method: "DELETE" });
+  if (!res.ok) return;
+  state.players = state.players.filter((x) => x.id !== p.id);
+  delete state.history[p.id];
+  if (state.player?.id === p.id) {
+    state.player = null;
+    localStorage.removeItem(PLAYER_KEY);
+    state.result = null;
+    $("result").hidden = true;
+  }
+  renderPlayers();
+  drawChart();
+}
+
+$("add-player").addEventListener("click", () => openPlayerForm());
+$("player-cancel").addEventListener("click", closePlayerForm);
+$("player-form").addEventListener("submit", savePlayer);
+
+loadPlayers().then(loadTargets);

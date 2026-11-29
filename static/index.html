@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vowel Coach — General American</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Vowel Coach</h1>
+    <p class="sub">Pick a vowel on the chart, read the sentence aloud, see where your vowels land.</p>
+  </header>
+
+  <main>
+    <section class="chart-wrap">
+      <svg id="chart" viewBox="0 0 640 500" role="img" aria-label="Vowel chart: F2 horizontal, F1 vertical"></svg>
+      <div id="tooltip" hidden></div>
+    </section>
+
+    <div class="side">
+      <section id="players-card" class="card">
+        <h2>Players <small id="players-vowel"></small></h2>
+        <ul id="players"></ul>
+        <button id="add-player" class="link">+ Add player</button>
+
+        <form id="player-form" hidden autocomplete="off">
+          <h3 id="player-form-title">New player</h3>
+          <label>Name <input name="name" maxlength="30" required></label>
+          <fieldset>
+            <legend>Sex</legend>
+            <label><input type="radio" name="sex" value="female"> Female</label>
+            <label><input type="radio" name="sex" value="male"> Male</label>
+          </fieldset>
+          <fieldset>
+            <legend>Age</legend>
+            <label><input type="radio" name="age" value="adult"> Adult</label>
+            <label><input type="radio" name="age" value="kid"> Kid</label>
+          </fieldset>
+          <p id="player-error" class="error"></p>
+          <div class="controls">
+            <button type="submit" class="primary">Save</button>
+            <button type="button" id="player-cancel">Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="panel" class="card">
+        <div id="intro">
+          <h2>Choose a vowel</h2>
+          <p>Click any vowel symbol on the chart. Front vowels are on the left, back vowels on the right;
+             close (high) vowels at the top, open (low) at the bottom.</p>
+        </div>
+
+        <div id="practice" hidden>
+          <h2><span id="v-ipa"></span> <small id="v-name"></small></h2>
+          <p class="hint"><span id="who-practices"></span> Read this sentence aloud at a natural pace. Highlighted words are scored.</p>
+          <p id="sentence"></p>
+          <div class="controls">
+            <button id="rec" class="primary">● Record</button>
+            <button id="new-sentence">New sentence</button>
+          </div>
+          <p id="status" aria-live="polite"></p>
+
+          <div id="result" hidden>
+            <div class="score"><span id="score"></span><small>/100</small></div>
+            <p id="best"></p>
+            <ul id="words"></ul>
+            <button id="retry" class="primary">Try again</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
