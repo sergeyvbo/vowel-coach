@@ -2,7 +2,8 @@
 
 We know the text the user was asked to read, so instead of recognising speech we
 force-align the characters (CTC Viterbi) and read off when each vowel letter starts.
-The vowel interval is estimated as [onset of first vowel letter, onset of the next
+The vowel interval is estimated as [end of the preceding consonant (or onset of the first
+vowel letter for word-initial vowels), onset of the next
 character]. This is a prototype heuristic -- for phone-accurate boundaries swap in the
 Montreal Forced Aligner later (same interface: return vowel intervals per target word).
 """
@@ -18,6 +19,7 @@ MODEL_NAME = "facebook/wav2vec2-base-960h"
 SAMPLE_RATE = 16000
 FRAME_SEC = 320 / SAMPLE_RATE  # wav2vec2 conv stride = 20 ms
 MAX_VOWEL_SEC = 0.30
+START_AFTER_PREV = True
 
 _lock = threading.Lock()
 _model = None
@@ -115,16 +117,25 @@ def align_vowels(samples_16k: np.ndarray, sentence: Sentence) -> list[VowelSegme
     log_probs = _emissions(samples_16k)
     frame_tok = _ctc_viterbi(log_probs, tokens, blank)
 
-    # first frame of every token
+    # first and last frame of every token
     onset = np.full(len(tokens), -1)
+    last = np.full(len(tokens), -1)
     for f, k in enumerate(frame_tok):
-        if k >= 0 and onset[k] < 0:
-            onset[k] = f
+        if k >= 0:
+            if onset[k] < 0:
+                onset[k] = f
+            last[k] = f
 
     n_frames = len(frame_tok)
     segments = []
     for wi, vowel_toks, word_toks in targets:
         start_f = onset[vowel_toks[0]]
+        # CTC tends to fire a vowel letter partway into the vowel. If a consonant of the same
+        # word precedes it, start right after that consonant's last frame instead (calibrated on
+        # the Hillenbrand recordings: window centre was ~65 ms late without this).
+        prev = vowel_toks[0] - 1
+        if prev in word_toks and START_AFTER_PREV:
+            start_f = min(start_f, last[prev] + 1)
         nxt = vowel_toks[-1] + 1
         end_f = onset[nxt] if nxt < len(tokens) else n_frames
         start = start_f * FRAME_SEC

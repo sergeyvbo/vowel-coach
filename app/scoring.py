@@ -1,18 +1,26 @@
-"""Distance-to-target scoring. All tunables live here."""
+"""Distance-to-target scoring. All tunables live here.
+
+z is the Mahalanobis distance from the native-speaker distribution (Hillenbrand recordings
+measured by this pipeline). For natives z^2 follows ~chi-square(2), so the thresholds below
+mean: green = within the range of ~86% of native tokens, yellow = up to ~99%.
+Check with `python -m scripts.calibrate score`.
+"""
 
 import math
 
 from .vowels import VowelTarget
 
-GREEN_MAX_Z = 1.5   # inside the drawn ellipse (ellipse radius = GREEN_MAX_Z * SD)
-YELLOW_MAX_Z = 2.5
-FULL_SCORE_Z = 0.5  # 100 points at or below this distance
-ZERO_SCORE_Z = 3.5  # 0 points at or beyond this distance
+GREEN_MAX_Z = 2.0   # inside the drawn ellipse (ellipse = GREEN_MAX_Z standard deviations)
+YELLOW_MAX_Z = 3.0
+FULL_SCORE_Z = 1.0  # 100 points at or below this distance (~40% of native tokens)
+ZERO_SCORE_Z = 4.0  # 0 points at or beyond this distance
 MIN_CONFIDENCE = -4.0  # alignment log-prob below this = "did we hear that word?"
 
 
 def z_distance(f1: float, f2: float, t: VowelTarget) -> float:
-    return math.hypot((f1 - t.f1) / t.sd_f1, (f2 - t.f2) / t.sd_f2)
+    """Mahalanobis distance from the native-speaker distribution (accounts for F1-F2 correlation)."""
+    a, b, r = (f1 - t.f1) / t.sd_f1, (f2 - t.f2) / t.sd_f2, t.rho
+    return math.sqrt(max(0.0, (a * a - 2 * r * a * b + b * b) / (1 - r * r)))
 
 
 def color(z: float) -> str:

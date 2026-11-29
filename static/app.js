@@ -15,11 +15,17 @@ const attempts = () => (state.player && state.selected && state.history[state.pl
 // ---------- chart ----------
 
 function ranges() {
-  const f1s = state.targets.map((t) => t.f1), f2s = state.targets.map((t) => t.f2);
+  // fit every target ellipse (mean ± ellipse_z SD) and every plotted point, plus a margin
+  const f1s = [], f2s = [];
+  for (const t of state.targets) {
+    const k = t.ellipse_z;
+    f1s.push(t.f1 - k * t.sd_f1, t.f1 + k * t.sd_f1);
+    f2s.push(t.f2 - k * t.sd_f2, t.f2 + k * t.sd_f2);
+  }
   for (const r of attempts()) for (const p of r.points) { f1s.push(p.f1); f2s.push(p.f2); }
   return {
-    f1: [Math.min(...f1s) - 120, Math.max(...f1s) + 150],
-    f2: [Math.min(...f2s) - 300, Math.max(...f2s) + 300],
+    f1: [Math.min(...f1s) - 40, Math.max(...f1s) + 40],
+    f2: [Math.min(...f2s) - 100, Math.max(...f2s) + 100],
   };
 }
 
@@ -39,7 +45,6 @@ function drawChart() {
   // Front (high F2) on the left, close (low F1) at the top.
   const x = (f2) => M.l + ((r.f2[1] - f2) / (r.f2[1] - r.f2[0])) * pw;
   const y = (f1) => M.t + ((f1 - r.f1[0]) / (r.f1[1] - r.f1[0])) * ph;
-  const sx = pw / (r.f2[1] - r.f2[0]), sy = ph / (r.f1[1] - r.f1[0]);
 
   // grid + ticks
   for (let f = Math.ceil(r.f2[0] / 250) * 250; f <= r.f2[1]; f += 250) {
@@ -59,12 +64,18 @@ function drawChart() {
   drawTrapezoid(svg, x, y);
 
   // reference ellipses (faint) and the selected target (green)
+  // Contour of equal Mahalanobis distance (ellipse_z), tilted by the F1-F2 correlation:
+  // (F1, F2) = mean + k * L * (cos a, sin a), L = Cholesky factor of the covariance.
   for (const t of state.targets) {
     const sel = state.selected && t.id === state.selected.id;
-    el("ellipse", {
-      class: sel ? "target" : "ref", cx: x(t.f2), cy: y(t.f1),
-      rx: t.ellipse_z * t.sd_f2 * sx, ry: t.ellipse_z * t.sd_f1 * sy,
-    }, svg);
+    const k = t.ellipse_z, r = t.rho || 0, q = Math.sqrt(1 - r * r);
+    const pts = [];
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * 2 * Math.PI, u = Math.cos(a), v = Math.sin(a);
+      const f1 = t.f1 + k * t.sd_f1 * u, f2 = t.f2 + k * t.sd_f2 * (r * u + q * v);
+      pts.push(`${x(f2).toFixed(1)},${y(f1).toFixed(1)}`);
+    }
+    el("polygon", { class: sel ? "target" : "ref", points: pts.join(" ") }, svg);
   }
 
   // clickable vowel symbols
