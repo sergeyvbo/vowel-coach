@@ -25,9 +25,12 @@ function ranges() {
   }
   for (const r of [...attempts(), ...(state.reading ? [state.reading] : [])])
     for (const p of r.points) { f1s.push(p.f1); f2s.push(p.f2); }
+  // never zoom out beyond plausible vowel formants (the server drops measurements outside them)
+  const lim = state.targets[0]?.limits || { f1: [0, Infinity], f2: [0, Infinity] };
+  const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
   return {
-    f1: [Math.min(...f1s) - 40, Math.max(...f1s) + 40],
-    f2: [Math.min(...f2s) - 100, Math.max(...f2s) + 100],
+    f1: [clamp(Math.min(...f1s) - 40, lim.f1), clamp(Math.max(...f1s) + 40, lim.f1)],
+    f2: [clamp(Math.min(...f2s) - 100, lim.f2), clamp(Math.max(...f2s) + 100, lim.f2)],
   };
 }
 

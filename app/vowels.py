@@ -35,6 +35,18 @@ VOICES = ("man", "woman", "child")
 # (`python -m scripts.calibrate measure --ceilings`): fewest gross (>20%) errors vs. hand-checked values.
 MAX_FORMANT_HZ = {"man": 5250.0, "woman": 5750.0, "child": 6000.0}
 
+# Physically plausible vowel formants per group: (F1 min, F1 max, F2 min, F2 max), a little wider than
+# the native extremes (every vowel's mean +- ~4.5 SD). Outside this the tracker has mislabelled a
+# formant (e.g. F2 reported as F1 -> "F1 1800 Hz"), so the word counts as unmeasured, not as a bad vowel.
+PLAUSIBLE_HZ = {"man": (200.0, 1050.0, 500.0, 2950.0),
+                "woman": (220.0, 1250.0, 550.0, 3400.0),
+                "child": (250.0, 1400.0, 600.0, 3900.0)}
+
+
+def plausible(f1: float, f2: float, voice: str) -> bool:
+    lo1, hi1, lo2, hi2 = PLAUSIBLE_HZ[voice]
+    return lo1 <= f1 <= hi1 and lo2 <= f2 <= hi2 and f2 > f1
+
 
 def voice_for(sex: str, age: str) -> str:
     """Map a player profile to a reference group. Hillenbrand pools boys and girls."""

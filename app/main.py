@@ -11,7 +11,7 @@ import parselmouth
 
 from . import aligner, audio, formants, players, scoring
 from .sentences import get_sentence, pick_sentence
-from .vowels import MAX_FORMANT_HZ, get_target, get_targets
+from .vowels import MAX_FORMANT_HZ, PLAUSIBLE_HZ, get_target, get_targets, plausible
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -31,7 +31,10 @@ app = FastAPI(title="Vowel Coach", lifespan=lifespan)
 @app.get("/api/vowels")
 def vowels(voice: str = "man"):
     try:
-        return [{**t.to_dict(), "ellipse_z": scoring.GREEN_MAX_Z} for t in get_targets(voice)]
+        targets = get_targets(voice)
+        lo1, hi1, lo2, hi2 = PLAUSIBLE_HZ[voice]
+        limits = {"f1": [lo1, hi1], "f2": [lo2, hi2]}  # the chart never zooms out beyond these
+        return [{**t.to_dict(), "ellipse_z": scoring.GREEN_MAX_Z, "limits": limits} for t in targets]
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -109,12 +112,16 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
     points, missing, lengths = [], [], []
     for seg, dur in zip(segments, durs):
         m = formants.measure_full(sound, seg.start, seg.end, MAX_FORMANT_HZ[voice])
-        if m is None or seg.confidence < scoring.MIN_CONFIDENCE:
+        # implausible F1/F2 = a tracking error (e.g. F2 taken for F1), not a vowel: count as unmeasured
+        if m is None or seg.confidence < scoring.MIN_CONFIDENCE or not plausible(m.f1, m.f2, voice):
             missing.append({"word": seg.word, "word_index": seg.word_index})
             continue
+        glide = m.glide
+        if glide and not (plausible(m.f1_20, m.f2_20, voice) and plausible(m.f1_80, m.f2_80, voice)):
+            glide = None
         z = scoring.z_distance(m.f1, m.f2, target)
         pos_score = scoring.score(z)
-        extra = scoring.glide_check(m.glide, target) or scoring.rhotic_check(m.f3, target)
+        extra = scoring.glide_check(glide, target) or scoring.rhotic_check(m.f3, target)
         counted = extra and extra.get("scored", True)
         word_score = round((pos_score + extra["score"]) / 2) if counted else pos_score
         hint = scoring.hint(m.f1, m.f2, target)
@@ -128,7 +135,7 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
             "score": word_score, "hint": hint, "confidence": round(seg.confidence, 2),
             "length_ms": round(1000 * dur),
         }
-        if target.glide and m.glide:
+        if target.glide and glide:
             p.update(f1_20=round(m.f1_20), f2_20=round(m.f2_20), f1_80=round(m.f1_80), f2_80=round(m.f2_80))
         if extra:
             p["glide" if target.glide else "rhotic"] = extra

@@ -14,7 +14,8 @@ main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr)
 @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
 
 .chart-wrap { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
-#chart { width: 100%; height: auto; display: block; }
+/* fit the window: no vertical scroll bar just for the chart (header + paddings ~ 130px) */
+#chart { width: 100%; height: auto; max-height: calc(100vh - 130px); display: block; }
 #chart .axis { stroke: var(--line); }
 #chart .grid { stroke: #eeece6; }
 #chart .tick { fill: var(--muted); font-size: 11px; }
