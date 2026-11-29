@@ -1,0 +1,83 @@
+# Deploys the app to a Hugging Face Space (Docker) on every push to main.
+# One-time setup (see README "Deploy"):
+#   - repository secret   HF_TOKEN  = Hugging Face access token with write access
+#   - repository variable HF_SPACE  = <hf-username>/<space-name>, e.g. jane/vowel-coach
+# The Space is created on the first run if it doesn't exist; Hugging Face then builds the Dockerfile.
+name: Deploy to Hugging Face Space
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-space
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check configuration
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then
+            echo "::error::Set the HF_TOKEN secret and the HF_SPACE variable (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Sanity checks
+        run: |
+          python -m compileall -q app
+          node --check static/app.js
+
+      - name: Assemble Space files
+        run: |
+          mkdir space
+          cp -r app static requirements.txt Dockerfile .dockerignore space/
+          find space -name __pycache__ -prune -exec rm -rf {} +
+          # a Space reads its settings from the front matter of its README
+          {
+            echo '---'
+            echo 'title: Vowel Coach'
+            echo 'emoji: 🗣️'
+            echo 'colorFrom: green'
+            echo 'colorTo: blue'
+            echo 'sdk: docker'
+            echo 'app_port: 7860'
+            echo 'short_description: Practise General American vowels on an F1/F2 chart'
+            echo '---'
+            echo
+            cat README.md
+          } > space/README.md
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Upload to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          pip install --quiet "huggingface_hub>=0.30"
+          python - <<'EOF'
+          import os
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          space = os.environ["HF_SPACE"]
+          api.create_repo(space, repo_type="space", space_sdk="docker", exist_ok=True)
+          api.upload_folder(
+              repo_id=space, repo_type="space", folder_path="space",
+              commit_message=f"Deploy {os.environ['COMMIT'][:7]} from GitHub",
+              delete_patterns=["app/**", "static/**"],  # drop files removed from the repo
+          )
+          print(f"Deployed: https://huggingface.co/spaces/{space}")
+          print(f"App URL:  https://{space.replace('/', '-').replace('_', '-').lower()}.hf.space")
+          EOF

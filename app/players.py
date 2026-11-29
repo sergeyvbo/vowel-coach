@@ -1,145 +1,40 @@
-"""Player profiles and per-vowel high scores, persisted to data/players.json."""
+"""Players now live in the browser (localStorage), so the server is stateless and can run on hosts
+without persistent disk (Hugging Face Spaces). This module only exposes players saved by older
+versions in data/players.json, so the browser can import them once."""
 
 import json
 import os
-import threading
-import uuid
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
-
-from .vowels import voice_for
 
 DATA_FILE = Path(os.environ.get("VOWEL_COACH_DATA",
                                 Path(__file__).resolve().parent.parent / "data" / "players.json"))
 SEXES = ("male", "female")
 AGES = ("adult", "kid")
-MAX_NAME = 30
-LENGTH_HISTORY = 30  # per vowel: last N word lengths (log, rate-normalized) -- the player's length baseline
-
-_lock = threading.Lock()
+LENGTH_HISTORY = 30  # per vowel: last N word lengths the browser keeps (mirrored in static/app.js)
+MAX_HISTORY_VOWELS = 20
 
 
-@dataclass
-class VowelStats:
-    best: int = 0
-    attempts: int = 0
-    best_at: str | None = None
-
-
-@dataclass
-class Player:
-    id: str
-    name: str
-    sex: str
-    age: str
-    created: str
-    stats: dict[str, VowelStats] = field(default_factory=dict)
-    lengths: dict[str, list[float]] = field(default_factory=dict)
-
-    @property
-    def voice(self) -> str:
-        return voice_for(self.sex, self.age)
-
-    def to_dict(self) -> dict:
-        d = asdict(self)
-        d["voice"] = self.voice
-        return d
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def _load() -> list[Player]:
+def legacy_players() -> list[dict]:
     if not DATA_FILE.exists():
         return []
-    raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    return [Player(**{**p, "stats": {v: VowelStats(**s) for v, s in p.get("stats", {}).items()}})
-            for p in raw]
+    try:
+        return json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
 
 
-def _save(players: list[Player]) -> None:
-    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = DATA_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps([asdict(p) for p in players], ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, DATA_FILE)  # atomic: never leaves a half-written file
-
-
-def validate(name: str, sex: str, age: str) -> str:
-    name = " ".join(name.split())
-    if not 1 <= len(name) <= MAX_NAME:
-        raise ValueError(f"Name must be 1-{MAX_NAME} characters")
-    if sex not in SEXES:
-        raise ValueError(f"sex must be one of {SEXES}")
-    if age not in AGES:
-        raise ValueError(f"age must be one of {AGES}")
-    return name
-
-
-def list_players() -> list[Player]:
-    with _lock:
-        return _load()
-
-
-def get_player(player_id: str) -> Player:
-    for p in list_players():
-        if p.id == player_id:
-            return p
-    raise KeyError(player_id)
-
-
-def create_player(name: str, sex: str, age: str) -> Player:
-    name = validate(name, sex, age)
-    with _lock:
-        players = _load()
-        if any(p.name.casefold() == name.casefold() for p in players):
-            raise ValueError(f"A player named {name!r} already exists")
-        player = Player(uuid.uuid4().hex[:8], name, sex, age, _now())
-        players.append(player)
-        _save(players)
-        return player
-
-
-def update_player(player_id: str, name: str, sex: str, age: str) -> Player:
-    name = validate(name, sex, age)
-    with _lock:
-        players = _load()
-        player = next((p for p in players if p.id == player_id), None)
-        if player is None:
-            raise KeyError(player_id)
-        if any(p.id != player_id and p.name.casefold() == name.casefold() for p in players):
-            raise ValueError(f"A player named {name!r} already exists")
-        player.name, player.sex, player.age = name, sex, age
-        _save(players)
-        return player
-
-
-def delete_player(player_id: str) -> None:
-    with _lock:
-        players = _load()
-        remaining = [p for p in players if p.id != player_id]
-        if len(remaining) == len(players):
-            raise KeyError(player_id)
-        _save(remaining)
-
-
-def record_score(player_id: str, vowel: str, score: int,
-                 lengths: list[float] | None = None) -> tuple[VowelStats, bool]:
-    """Count the attempt and remember its word lengths; returns (stats, is_new_best)."""
-    with _lock:
-        players = _load()
-        player = next((p for p in players if p.id == player_id), None)
-        if player is None:
-            raise KeyError(player_id)
-        st = player.stats.setdefault(vowel, VowelStats())
-        st.attempts += 1
-        new_best = score > st.best
-        if new_best:
-            st.best, st.best_at = score, _now()
-        if lengths:
-            hist = player.lengths.setdefault(vowel, [])
-            hist.extend(round(x, 4) for x in lengths)
-            del hist[:-LENGTH_HISTORY]
-        _save(players)
-        return st, new_best
+def parse_history(raw: str | None) -> dict[str, list[float]]:
+    """Length history sent by the browser: {vowel: [log lengths]}. Malformed input -> empty."""
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for v, xs in list(data.items())[:MAX_HISTORY_VOWELS]:
+        if isinstance(v, str) and isinstance(xs, list):
+            vals = [float(x) for x in xs[-LENGTH_HISTORY:] if isinstance(x, (int, float)) and abs(x) < 50]
+            if vals:
+                out[v] = vals
+    return out

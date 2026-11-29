@@ -5,11 +5,10 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 
 from . import aligner, audio, formants, players, scoring
 from .sentences import get_sentence, pick_sentence
-from .vowels import MAX_FORMANT_HZ, get_target, get_targets
+from .vowels import MAX_FORMANT_HZ, get_target, get_targets, voice_for
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -42,43 +41,12 @@ def sentence(vowel: str, exclude: str | None = None):
         raise HTTPException(404, f"No sentences for vowel {vowel!r}")
 
 
-# ---------- players ----------
+# ---------- players (stored in the browser; see app/players.py) ----------
 
-class PlayerIn(BaseModel):
-    name: str
-    sex: str
-    age: str
-
-
-@app.get("/api/players")
-def list_players():
-    return [p.to_dict() for p in players.list_players()]
-
-
-@app.post("/api/players", status_code=201)
-def create_player(body: PlayerIn):
-    try:
-        return players.create_player(body.name, body.sex, body.age).to_dict()
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
-@app.put("/api/players/{player_id}")
-def update_player(player_id: str, body: PlayerIn):
-    try:
-        return players.update_player(player_id, body.name, body.sex, body.age).to_dict()
-    except KeyError:
-        raise HTTPException(404, "Unknown player")
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
-@app.delete("/api/players/{player_id}", status_code=204)
-def delete_player(player_id: str):
-    try:
-        players.delete_player(player_id)
-    except KeyError:
-        raise HTTPException(404, "Unknown player")
+@app.get("/api/legacy-players")
+def legacy_players():
+    """Players saved server-side by older versions, for a one-time import into the browser."""
+    return players.legacy_players()
 
 
 # ---------- analysis ----------
@@ -86,16 +54,17 @@ def delete_player(player_id: str):
 @app.post("/api/analyze")
 async def analyze(audio_file: UploadFile = File(..., alias="audio"),
                   sentence_id: str = Form(...),
-                  player_id: str = Form(...)):
-    try:
-        player = players.get_player(player_id)
-    except KeyError:
-        raise HTTPException(404, "Unknown player")
+                  sex: str = Form(...),
+                  age: str = Form(...),
+                  length_history: str | None = Form(None)):
+    if sex not in players.SEXES or age not in players.AGES:
+        raise HTTPException(400, "Unknown sex/age")
+    history = players.parse_history(length_history)
     try:
         sent = get_sentence(sentence_id)
     except KeyError:
         raise HTTPException(404, "Unknown sentence")
-    voice = player.voice
+    voice = voice_for(sex, age)
     target = get_target(sent.vowel, voice)
 
     try:
@@ -156,7 +125,7 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
     length = None
     if lengths:
         targets = {t.id: t for t in get_targets(voice)}
-        base = scoring.length_baseline(player.lengths, targets, sent.vowel)
+        base = scoring.length_baseline(history, targets, sent.vowel)
         if base:
             length = {**scoring.length_check(lengths, base[0], target), "baseline_vowels": base[1]}
         else:
@@ -172,13 +141,11 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
             summary[key] = {"score": sc, "color": scoring.color_of_score(sc),
                             "scored": checks[0].get("scored", True),
                             "hint": min(checks, key=lambda c: c["score"])["hint"]}
-    stats, new_best = players.record_score(player.id, sent.vowel, total, lengths)
     return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total,
             "position_score": round(sum(p["position_score"] for p in points) / len(segments)) if segments else 0,
             "length": length, **summary,
             "points": points, "missing": missing, "target": target.to_dict(),
-            "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
-            "new_best": new_best}
+            "lengths": [round(x, 4) for x in lengths]}  # the browser adds these to its length history
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
