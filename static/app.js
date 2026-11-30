@@ -7,7 +7,8 @@ const FADE_ATTEMPTS = 10; // an attempt's dots fade out over this many later att
 const PLAYER_KEY = "vowelCoach.playerId";
 
 // history: player id -> vowel id -> results, newest first (index = how many attempts ago)
-const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {}, reading: null };
+const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {}, reading: null,
+  strictness: null };
 // reading: analysis of the model reading (▶ Listen) of the current sentence, drawn as blue dots
 
 const voice = () => state.player?.voice || "man";
@@ -479,6 +480,7 @@ async function analyze(wav) {
     const res = await fetch("/api/analyze", { method: "POST", body: form });
     const body = await res.json();
     if (!res.ok) throw new Error(body.detail || res.statusText);
+    if (body.strictness !== state.strictness) await syncStrictness(body.strictness); // switched elsewhere
     state.result = body;
     const p = state.players.find((x) => x.id === body.player_id);
     if (p) p.stats[body.vowel] = { ...(p.stats[body.vowel] || {}), best: body.best, attempts: body.attempts };
@@ -657,4 +659,47 @@ $("add-player").addEventListener("click", () => openPlayerForm());
 $("player-cancel").addEventListener("click", closePlayerForm);
 $("player-form").addEventListener("submit", savePlayer);
 
-loadPlayers().then(loadTargets);
+// ---------- strictness (app-wide; scores and bests are kept per level) ----------
+
+const STRICTNESS_HINT = {
+  lenient: "Widest targets: native readers average ~86 per word, but a wrong vowel can still score ~56.",
+  balanced: "Native readers average ~73 per word; a wrong vowel ~36.",
+  strict: "Narrowest targets: native readers average ~65 per word; a wrong vowel ~27.",
+};
+
+function showStrictness(level) {
+  state.strictness = level;
+  $("strictness").value = level;
+  $("strictness").title = STRICTNESS_HINT[level] || "";
+}
+
+async function loadSettings() {
+  const s = await (await fetch("/api/settings")).json();
+  showStrictness(s.strictness);
+}
+
+// another level: other targets (ellipses), other bests; earlier dots were coloured by the old level
+async function syncStrictness(level) {
+  showStrictness(level);
+  state.history = {};
+  state.players = await (await fetch("/api/players")).json();
+  state.player = state.players.find((p) => p.id === state.player?.id) || state.player;
+  state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
+  if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id);
+  renderPlayers();
+  updateBestButton();
+}
+
+$("strictness").addEventListener("change", async (e) => {
+  if (rec) { e.target.value = state.strictness; return; } // not mid-recording
+  const level = e.target.value;
+  const res = await fetch("/api/settings", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ strictness: level }),
+  });
+  if (!res.ok) { e.target.value = state.strictness; return; }
+  stopPlayback();
+  await syncStrictness(level);
+  await loadTargets(); // clears the result and the model reading (scored at the old level), redraws
+});
+
+loadSettings().then(loadPlayers).then(loadTargets);

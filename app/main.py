@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import parselmouth
 
-from . import aligner, audio, formants, players, scoring
+from . import aligner, audio, formants, players, scoring, settings
 from .sentences import get_sentence, pick_sentence
 from .vowels import MAX_FORMANT_HZ, PLAUSIBLE_HZ, get_target, get_targets, plausible
 
@@ -35,7 +35,9 @@ def vowels(voice: str = "man"):
         targets = get_targets(voice)
         lo1, hi1, lo2, hi2 = PLAUSIBLE_HZ[voice]
         limits = {"f1": [lo1, hi1], "f2": [lo2, hi2]}  # the chart never zooms out beyond these
-        return [{**t.to_dict(), "ellipse_z": scoring.GREEN_MAX_Z, "limits": limits} for t in targets]
+        level = settings.strictness()
+        return [{**t.to_dict(), "ellipse_z": scoring.GREEN_MAX_Z, "limits": limits, "strictness": level}
+                for t in targets]
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -46,6 +48,26 @@ def sentence(vowel: str, exclude: str | None = None):
         return pick_sentence(vowel, exclude).to_dict()
     except KeyError:
         raise HTTPException(404, f"No sentences for vowel {vowel!r}")
+
+
+# ---------- settings ----------
+
+class SettingsIn(BaseModel):
+    strictness: str
+
+
+@app.get("/api/settings")
+def get_settings():
+    return {**settings.get(), "levels": list(settings.STRICTNESS)}
+
+
+@app.put("/api/settings")
+def put_settings(body: SettingsIn):
+    """App-wide: changes every player's targets (scores and bests are kept per level)."""
+    try:
+        return {**settings.set_strictness(body.strictness), "levels": list(settings.STRICTNESS)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 # ---------- players ----------
@@ -98,7 +120,8 @@ def delete_player(player_id: str):
 def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] | None) -> dict:
     """Score one reading of `sent`. length_history = the reader's earlier vowel lengths (None: no
     length check). Raises ValueError if the sentence can't be aligned."""
-    target = get_target(sent.vowel, voice)
+    level = settings.strictness()  # read once: a switch mid-analysis must not mix two levels
+    target = get_target(sent.vowel, voice, level)
     alignment = aligner.align(audio.to_16k(sound), sent)
     segments = alignment.segments
 
@@ -154,7 +177,7 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
     quality = sum(p["score"] for p in points) / len(segments) if segments else 0
     length = None
     if lengths and length_history is not None:
-        targets = {t.id: t for t in get_targets(voice)}
+        targets = {t.id: t for t in get_targets(voice, level)}
         base = scoring.length_baseline(length_history, targets, sent.vowel)
         if base:
             length = {**scoring.length_check(lengths, base[0], target), "baseline_vowels": base[1]}
@@ -171,7 +194,7 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
             summary[key] = {"score": sc, "color": scoring.color_of_score(sc),
                             "scored": checks[0].get("scored", True),
                             "hint": min(checks, key=lambda c: c["score"])["hint"]}
-    return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total,
+    return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total, "strictness": level,
             "position_score": round(sum(p["position_score"] for p in points) / len(segments)) if segments else 0,
             "length": length, **summary,
             "points": points, "missing": missing, "target": target.to_dict(), "lengths": lengths}
@@ -201,10 +224,10 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
     except ValueError as e:
         raise HTTPException(422, str(e))
     stats, new_best, new_sentence_best = players.record_score(
-        player.id, sent.vowel, r["score"], r.pop("lengths"), sent.id, wav)
+        player.id, sent.vowel, r["score"], r.pop("lengths"), sent.id, wav, r["strictness"])
     return {**r, "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
             "new_best": new_best, "new_sentence_best": new_sentence_best,
-            "sentence_best": players.get_player(player.id).sentence_best.get(sent.id)}
+            "sentence_best": players.get_player(player.id).board(r["strictness"]).sentence_best.get(sent.id)}
 
 
 @app.get("/api/players/{player_id}/recordings/{sentence_id}")
@@ -234,11 +257,11 @@ def reading(sentence_id: str, voice: str = "man"):
     path = STATIC / "audio" / ("man" if voice == "man" else "woman") / f"{sentence_id}.flac"
     if not path.exists():
         raise HTTPException(404, "No model reading for this sentence")
-    return _reading_cached(sentence_id, voice, path.stat().st_mtime_ns)
+    return _reading_cached(sentence_id, voice, path.stat().st_mtime_ns, settings.strictness())
 
 
-@functools.lru_cache(maxsize=512)
-def _reading_cached(sentence_id: str, voice: str, _mtime: int) -> dict:
+@functools.lru_cache(maxsize=1024)
+def _reading_cached(sentence_id: str, voice: str, _mtime: int, _strictness: str) -> dict:
     sent = get_sentence(sentence_id)
     path = STATIC / "audio" / ("man" if voice == "man" else "woman") / f"{sentence_id}.flac"
     try:

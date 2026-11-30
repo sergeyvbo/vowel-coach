@@ -17,6 +17,8 @@ import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from . import settings
+
 TARGET_FILES = {"sentence": "sentence_targets.json", "h95": "h95_targets.json"}
 TARGET_SET = os.environ.get("VOWEL_COACH_TARGETS", "sentence")
 if not Path(__file__).with_name(TARGET_FILES.get(TARGET_SET, "")).exists():
@@ -85,16 +87,32 @@ class VowelTarget:
         return asdict(self)
 
 
-def get_targets(voice: str) -> list[VowelTarget]:
+def _at_level(d: dict, level: str) -> dict:
+    """The target with the spread of strictness `level` (sentence targets carry one per level)."""
+    s = d.get("spread", {}).get(level)
+    if not s:
+        return d
+    d = {**d, "sd_f1": s["sd_f1"], "sd_f2": s["sd_f2"], "rho": s["rho"]}
+    if "f3" in d and "f3_sd" in s:
+        d["f3"] = {**d["f3"], "sd": s["f3_sd"]}
+    return d
+
+
+def get_targets(voice: str, strictness: str | None = None) -> list[VowelTarget]:
+    """Targets for `voice` at `strictness` (default: the app-wide setting, app/settings.py)."""
     if voice not in VOICES:
         raise ValueError(f"voice must be one of {list(VOICES)}")
+    level = strictness or settings.strictness()
     keys = ("f1", "f2", "sd_f1", "sd_f2", "rho", "dur_ratio", "sd_log_dur", "glide", "f3")
-    return [VowelTarget(vid, *labels, **{k: _DATA[voice][vid][k] for k in keys if k in _DATA[voice][vid]})
-            for vid, labels in _LABELS.items()]
+    out = []
+    for vid, labels in _LABELS.items():
+        d = _at_level(_DATA[voice][vid], level)
+        out.append(VowelTarget(vid, *labels, **{k: d[k] for k in keys if k in d}))
+    return out
 
 
-def get_target(vowel_id: str, voice: str) -> VowelTarget:
-    for t in get_targets(voice):
+def get_target(vowel_id: str, voice: str, strictness: str | None = None) -> VowelTarget:
+    for t in get_targets(voice, strictness):
         if t.id == vowel_id:
             return t
     raise KeyError(vowel_id)

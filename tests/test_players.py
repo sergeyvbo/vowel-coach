@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app import players
+from app import players, settings
 
 
 class PlayerStore(unittest.TestCase):
@@ -19,6 +19,11 @@ class PlayerStore(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.addCleanup(shutil.rmtree, self.dir, True)
+        # the strictness setting lives in a file too: a fresh one per test
+        for p in (mock.patch.object(settings, "_FILE", self.dir / "settings.json"),
+                  mock.patch.object(settings, "_cache", None)):
+            p.start()
+            self.addCleanup(p.stop)
 
 
 class Profiles(PlayerStore):
@@ -85,8 +90,30 @@ class Scores(PlayerStore):
         *_, new = players.record_score(self.pid, "ae", 85, None, "ae-1", b"better")
         self.assertTrue(new)
         self.assertEqual(path.read_bytes(), b"better")
-        self.assertEqual(players.get_player(self.pid).sentence_best["ae-1"]["score"], 85)
+        self.assertEqual(players.get_player(self.pid).board().sentence_best["ae-1"]["score"], 85)
         self.assertEqual(sorted(p.name for p in path.parent.iterdir()), ["ae-1.wav"])  # no leftovers
+
+    def test_scores_are_kept_per_strictness(self):
+        players.record_score(self.pid, "ae", 80, None, "ae-1", b"balanced take")
+        settings.set_strictness("strict")
+        self.assertEqual(players.get_player(self.pid).to_dict()["stats"], {})  # a fresh board
+        st, new_best, new_sentence = players.record_score(self.pid, "ae", 60, None, "ae-1", b"strict take")
+        self.assertTrue(new_best and new_sentence)  # 60 is the best so far *at this level*
+        self.assertEqual(players.recording_path(self.pid, "ae-1").read_bytes(), b"strict take")
+        settings.set_strictness("balanced")
+        p = players.get_player(self.pid)
+        self.assertEqual(p.to_dict()["stats"]["ae"]["best"], 80)
+        self.assertEqual(p.to_dict()["sentence_best"]["ae-1"]["score"], 80)
+        self.assertEqual(players.recording_path(self.pid, "ae-1").read_bytes(), b"balanced take")
+        self.assertEqual(sorted(p.boards), ["balanced", "strict"])
+
+    def test_old_files_lose_their_scores_but_keep_profiles(self):
+        players.DATA_FILE.write_text(json.dumps([{
+            "id": "old1", "name": "Old", "sex": "male", "age": "adult", "created": "2026-01-01",
+            "stats": {"ae": {"best": 99, "attempts": 3, "best_at": None}}, "lengths": {"ae": [0.1, 0.2]},
+            "sentence_best": {"ae-1": {"score": 99, "at": "x"}}}]), encoding="utf-8")
+        p = players.get_player("old1")
+        self.assertEqual((p.name, p.lengths, p.boards), ("Old", {"ae": [0.1, 0.2]}, {}))
 
     def test_deleting_a_player_deletes_their_recordings(self):
         players.record_score(self.pid, "ae", 70, None, "ae-1", b"x")
@@ -99,7 +126,7 @@ class Scores(PlayerStore):
 
 
 class Merge(PlayerStore):
-    def test_merge_keeps_the_better_side(self):
+    def test_merge_brings_profiles_and_lengths_not_scores(self):
         p = players.create_player("Max", "male", "adult")
         players.record_score(p.id, "ae", 60, [0.5] * 3)
         incoming = [
@@ -112,9 +139,10 @@ class Merge(PlayerStore):
         ]
         self.assertEqual(players.merge_players(incoming), 2)
         me = players.get_player(p.id)
-        self.assertEqual((me.stats["ae"].best, me.stats["ae"].attempts), (80, 5))
-        self.assertEqual(me.lengths["ae"], [0.1] * 5)  # more attempts on the browser side
-        self.assertEqual(me.stats["i"].best, 30)
+        stats = me.board().stats
+        self.assertEqual((stats["ae"].best, stats["ae"].attempts), (60, 1))  # old-target scores ignored
+        self.assertNotIn("i", stats)
+        self.assertEqual(me.lengths["ae"], [0.1] * 5)  # the longer history
         self.assertEqual(players.get_player("new1").name, "max (2)")
         self.assertEqual(len(players.list_players()), 2)
         self.assertEqual(players.merge_players(incoming), 0)  # idempotent

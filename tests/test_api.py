@@ -51,6 +51,16 @@ class Reference(unittest.TestCase):
         self.assertEqual(status(main.reading, "zz-9", "man"), 404)
 
 
+class Settings(PlayerStore):
+    def test_get_and_switch(self):
+        self.assertEqual(main.get_settings()["strictness"], "balanced")
+        self.assertEqual(main.get_settings()["levels"], ["lenient", "balanced", "strict"])
+        self.assertEqual(main.put_settings(main.SettingsIn(strictness="strict"))["strictness"], "strict")
+        self.assertEqual(main.vowels("man")[0]["strictness"], "strict")
+        self.assertEqual(status(main.put_settings, main.SettingsIn(strictness="harsh")), 400)
+        self.assertEqual(main.get_settings()["strictness"], "strict")
+
+
 class Players(PlayerStore):
     def test_crud(self):
         p = main.create_player(main.PlayerIn(name="Ann", sex="female", age="adult"))
@@ -89,7 +99,7 @@ class Players(PlayerStore):
         self.assertEqual(call(good, sid="zz-9"), 404)
         self.assertEqual(call(b"not a wav"), 400)
         self.assertEqual(call(short), 400)
-        self.assertEqual(main.players.get_player(pid).stats, {})  # nothing was recorded
+        self.assertEqual(main.players.get_player(pid).boards, {})  # nothing was recorded
 
 
 class Assets(unittest.TestCase):

@@ -58,9 +58,13 @@ GLIDE_VOWELS = ("ey", "ow")
 # token spread of natives in sentences: connected-speech vowels overlap their neighbours so much that
 # targets wide enough for nearly every native token also pass most vowel substitutions. Held-out
 # LibriSpeech readers, mean position score per word -- natives / typical substitutions (/ɪ/ for /i/ ...):
-#   token spread 86 / 56,  1.5 x Hillenbrand 73 / 36 ("balanced", chosen),  speaker spread 64 / 27,
+#   token spread 86 / 57,  1.5 x Hillenbrand 73 / 36 ("balanced", default),  speakers' spread floored at
+#   Hillenbrand's ("strict") 65 / 27,
 #   Hillenbrand targets as they were 44 / 21.
 SPREAD = 1.5
+# strictness levels (app/settings.py): how wide each vowel's target is
+SPREADS = ("lenient", "balanced", "strict")
+DEFAULT_LEVEL = "balanced"
 RHOTIC_VOWELS = ("er",)
 
 
@@ -325,6 +329,7 @@ def fit_group(toks: list[dict], vowels: list[str]) -> dict:
         kept = [t for t, k in zip(sel, keep) if k]
         d["dur_ratio"] = round(math.exp(st.mean(rel[v])), 3)
         d["sd_log_dur"] = round(st.stdev(rel[v]), 3)
+        d["speaker_spread"] = speaker_spread(kept)
         if v in GLIDE_VOWELS:
             gl = np.array([t["glide"] for t in kept if t["glide"]])
             spk = [t["speaker"] for t in kept if t["glide"]]
@@ -347,44 +352,99 @@ def fit_group(toks: list[dict], vowels: list[str]) -> dict:
     return out
 
 
-def child_from_adults(h95: dict, sent: dict) -> dict:
-    """No free child corpus: apply the adults' isolated-word -> sentence change, as ratios (formants
-    scale with vocal-tract length), to the Hillenbrand children."""
-    out = {}
-    for v, c in h95["child"].items():
-        r = lambda key: st.mean(sent[g][v][key] / h95[g][v][key] for g in ("man", "woman"))  # noqa: E731
-        d = {"f1": round(c["f1"] * r("f1")), "f2": round(c["f2"] * r("f2")),
-             "sd_f1": round(c["sd_f1"] * r("sd_f1"), 1), "sd_f2": round(c["sd_f2"] * r("sd_f2"), 1),
-             "rho": round(st.mean(sent[g][v]["rho"] for g in ("man", "woman")), 3), "n": c["n"],
-             "dur_ratio": round(st.mean(sent[g][v]["dur_ratio"] for g in ("man", "woman")), 3),
-             "sd_log_dur": round(st.mean(sent[g][v]["sd_log_dur"] for g in ("man", "woman")), 3),
-             "scaled_from_adults": True}
-        if "glide" in c:
-            k = st.mean(math.hypot(sent[g][v]["glide"]["d1"], sent[g][v]["glide"]["d2"]) /
-                        math.hypot(h95[g][v]["glide"]["d1"], h95[g][v]["glide"]["d2"]) for g in ("man", "woman"))
-            d["glide"] = {**c["glide"], "d1": round(c["glide"]["d1"] * k), "d2": round(c["glide"]["d2"] * k)}
-        if "f3" in c:
-            d["f3"] = {**c["f3"], "mean": round(c["f3"]["mean"] * st.mean(
-                sent[g][v]["f3"]["mean"] / h95[g][v]["f3"]["mean"] for g in ("man", "woman")))}
-        out[v] = d
+def speaker_spread(kept: list[dict]) -> dict:
+    """SD / correlation of the speakers' own medians (>= 3 tokens each): how much natives differ from
+    each other, without their word-to-word variation -- like Hillenbrand's one token per speaker."""
+    by = defaultdict(list)
+    for t in kept:
+        by[t["speaker"]].append(t)
+    med = np.array([[st.median(t["f1"] for t in ts), st.median(t["f2"] for t in ts)]
+                    for ts in by.values() if len(ts) >= 3])
+    sd = med.std(axis=0, ddof=1)
+    out = {"sd_f1": round(float(sd[0]), 1), "sd_f2": round(float(sd[1]), 1),
+           "rho": round(float(np.corrcoef(med.T)[0, 1]), 3)}
+    f3 = [st.median(x for x in (t["f3"] for t in ts) if x) for ts in by.values()
+          if sum(1 for t in ts if t["f3"]) >= 3]
+    if len(f3) >= 3:
+        out["f3_sd"] = round(st.stdev(f3), 1)
     return out
 
 
-def with_spread(fit: dict, h95: dict, k: float = SPREAD) -> dict:
-    """Sentence means with k x the Hillenbrand SDs and correlation (see SPREAD). The token spread
-    measured in sentences is kept as token_sd_f1 / token_sd_f2 for reference."""
+def make_spreads(fit: dict, h95: dict) -> dict:
+    """Sentence means, with the three spreads (strictness levels, see SPREADS) per vowel under
+    "spread"; the top-level sd_f1 / sd_f2 / rho / f3.sd are the default level's."""
     out = {}
     for g, by_v in fit.items():
         out[g] = {}
         for v, d in by_v.items():
             h = h95[g][v]
-            out[g][v] = {**d, "sd_f1": round(k * h["sd_f1"], 1), "sd_f2": round(k * h["sd_f2"], 1), "rho": h["rho"],
-                         "token_sd_f1": d["sd_f1"], "token_sd_f2": d["sd_f2"], "token_rho": d["rho"],
-                         # the length check adds the per-word alignment / context noise itself
-                         # (scoring.length_check), which this measured spread already contains
-                         "sd_log_dur": h["sd_log_dur"], "measured_sd_log_dur": d["sd_log_dur"]}
+            spk = d.pop("speaker_spread")
+            # per axis, lenient >= balanced >= strict: for a few vowels the speakers' spread is wider than
+            # 1.5 x Hillenbrand's (or the token spread narrower), which would make "strict" the kinder level
+            bal = {"sd_f1": round(SPREAD * h["sd_f1"], 1), "sd_f2": round(SPREAD * h["sd_f2"], 1)}
+            levels = {
+                "lenient": {k: max(d[k], bal[k]) for k in bal} | {"rho": d["rho"]},
+                "balanced": bal | {"rho": h["rho"]},
+                # never narrower than Hillenbrand's natives (same word, same context, between speakers):
+                # the spread of speakers' medians over many words is shrunk by the averaging itself
+                # (woman /æ/ F2: 86 Hz vs 147 Hz) and turned native-like readings red
+                # same for the tilt: the medians' F1-F2 correlation mostly says how central a reader is
+                # overall (woman /i/: -0.53 vs +0.26) and turned a both-high /i/ (F1 470, F2 2900) red
+                "strict": {k: min(max(spk[k], h[k]), bal[k]) for k in bal} | {"rho": h["rho"]},
+            }
             if "f3" in d:
-                out[g][v]["f3"] = {**d["f3"], "sd": round(k * h["f3"]["sd"], 1), "token_sd": d["f3"]["sd"]}
+                bal_f3 = round(SPREAD * h["f3"]["sd"], 1)
+                levels["lenient"]["f3_sd"] = max(d["f3"]["sd"], bal_f3)
+                levels["balanced"]["f3_sd"] = bal_f3
+                levels["strict"]["f3_sd"] = min(max(spk.get("f3_sd", bal_f3), h["f3"]["sd"]), bal_f3)
+            # the length check adds the per-word alignment / context noise itself (scoring.length_check),
+            # which the measured spread already contains: use Hillenbrand's hand-marked one
+            out[g][v] = with_level({**d, "spread": levels, "sd_log_dur": h["sd_log_dur"],
+                                    "measured_sd_log_dur": d["sd_log_dur"]}, DEFAULT_LEVEL)
+    return out
+
+
+def with_level(d: dict, level: str) -> dict:
+    """A target with its top-level spread set to strictness `level` (no-op without "spread")."""
+    s = d.get("spread", {}).get(level)
+    if not s:
+        return d
+    d = {**d, "sd_f1": s["sd_f1"], "sd_f2": s["sd_f2"], "rho": s["rho"]}
+    if "f3" in d and "f3_sd" in s:
+        d["f3"] = {**d["f3"], "sd": s["f3_sd"]}
+    return d
+
+
+def at_level(targets: dict, level: str) -> dict:
+    return {g: {v: with_level(d, level) for v, d in by_v.items()} for g, by_v in targets.items()}
+
+
+def child_from_adults(h95: dict, sent: dict) -> dict:
+    """No free child corpus: apply the adults' isolated-word -> sentence change, as ratios (formants
+    scale with vocal-tract length), to the Hillenbrand children -- means and each level's spread."""
+    adults = ("man", "woman")
+    out = {}
+    for v, c in h95["child"].items():
+        r = lambda key: st.mean(sent[g][v][key] / h95[g][v][key] for g in adults)  # noqa: E731
+        levels = {}
+        for lv in SPREADS:
+            s = lambda key: st.mean(sent[g][v]["spread"][lv][key] / h95[g][v][key] for g in adults)  # noqa: E731
+            levels[lv] = {"sd_f1": round(c["sd_f1"] * s("sd_f1"), 1), "sd_f2": round(c["sd_f2"] * s("sd_f2"), 1),
+                          "rho": round(st.mean(sent[g][v]["spread"][lv]["rho"] for g in adults), 3)}
+            if "f3" in c:
+                levels[lv]["f3_sd"] = round(c["f3"]["sd"] * st.mean(
+                    sent[g][v]["spread"][lv]["f3_sd"] / h95[g][v]["f3"]["sd"] for g in adults), 1)
+        d = {"f1": round(c["f1"] * r("f1")), "f2": round(c["f2"] * r("f2")), "n": c["n"],
+             "dur_ratio": round(st.mean(sent[g][v]["dur_ratio"] for g in adults), 3),
+             "sd_log_dur": c["sd_log_dur"], "spread": levels, "scaled_from_adults": True}
+        if "glide" in c:
+            k = st.mean(math.hypot(sent[g][v]["glide"]["d1"], sent[g][v]["glide"]["d2"]) /
+                        math.hypot(h95[g][v]["glide"]["d1"], h95[g][v]["glide"]["d2"]) for g in adults)
+            d["glide"] = {**c["glide"], "d1": round(c["glide"]["d1"] * k), "d2": round(c["glide"]["d2"] * k)}
+        if "f3" in c:
+            d["f3"] = {**c["f3"], "mean": round(c["f3"]["mean"] * st.mean(
+                sent[g][v]["f3"]["mean"] / h95[g][v]["f3"]["mean"] for g in adults))}
+        out[v] = with_level(d, DEFAULT_LEVEL)
     return out
 
 
@@ -409,6 +469,10 @@ def screen(toks: list[dict], threshold: float) -> tuple[list[dict], dict]:
     return [t for t in toks if t["speaker"] in keep], idx
 
 
+SUBSTITUTIONS = [("i", "ih"), ("ih", "i"), ("ih", "eh"), ("eh", "ae"), ("ae", "eh"), ("ae", "aa"), ("aa", "ah"),
+                 ("ah", "aa"), ("ao", "ow"), ("uh", "uw"), ("uw", "uh"), ("ey", "eh"), ("eh", "ih"), ("ah", "uh")]
+
+
 def cmd_stats(a):
     toks = load_tokens()
     vowels = list(ARPA.values())
@@ -428,31 +492,18 @@ def cmd_stats(a):
     # held-out check: fit on dev-clean + ARCTIC, score test-clean speakers
     train = [t for t in kept if t["corpus"] != "libri-test-clean"]
     test = [t for t in kept if t["corpus"] == "libri-test-clean"]
-    fit = with_spread({g: fit_group([t for t in train if t["group"] == g], vowels) for g in ("man", "woman")}, h95)
-    old = native_scores(test, h95)
-    new = native_scores(test, fit)
-    print("\nheld-out native readers (LibriSpeech test-clean), mean position score per word / % green:")
-    print(f"{'':8}{'Hillenbrand targets':>28}{'sentence targets':>24}")
-    for g in ("man", "woman"):
-        for v in vowels:
-            o, n = old[(g, v)], new[(g, v)]
-            if o:
-                print(f"{g[:1]} {v:5} {st.mean(o):10.0f} {100 * np.mean(np.array(o) >= 67):6.0f}%"
-                      f" {st.mean(n):17.0f} {100 * np.mean(np.array(n) >= 67):6.0f}%   (n={len(o)})")
-        ao = [x for v in vowels for x in old[(g, v)]]
-        an = [x for v in vowels for x in new[(g, v)]]
-        print(f"{g:7} {st.mean(ao):10.0f} {100 * np.mean(np.array(ao) >= 67):6.0f}%"
-              f" {st.mean(an):17.0f} {100 * np.mean(np.array(an) >= 67):6.0f}%")
-
-    pairs = [("i", "ih"), ("ih", "i"), ("ih", "eh"), ("eh", "ae"), ("ae", "eh"), ("ae", "aa"), ("aa", "ah"),
-             ("ah", "aa"), ("ao", "ow"), ("uh", "uw"), ("uw", "uh"), ("ey", "eh"), ("eh", "ih"), ("ah", "uh")]
-    for name, tg in (("Hillenbrand", h95), ("sentence", fit)):
+    fit = make_spreads({g: fit_group([t for t in train if t["group"] == g], vowels) for g in ("man", "woman")}, h95)
+    print("\nheld-out native readers (LibriSpeech test-clean), mean position score per word / % green;")
+    print("substitutions = the same tokens scored against a confusable vowel (/ɪ/ for /i/, /ɛ/ for /æ/ ...):")
+    print(f"{'targets':22}{'natives':>9}{'green':>7}{'substitutions':>15}{'green':>7}")
+    for name, tg in [("isolated words (h95)", h95)] + [(lv, at_level(fit, lv)) for lv in SPREADS]:
+        nat = [s for v in native_scores(test, tg).values() for s in v]
         err = []
-        for x, y in pairs:
+        for x, y in SUBSTITUTIONS:
             err += [s for v in native_scores([dict(t, vowel=y) for t in test if t["vowel"] == x], tg).values()
                     for s in v]
-        print(f"substitutions (/ɪ/ for /i/, /ɛ/ for /æ/ ...) scored by {name} targets: mean {st.mean(err):.0f}, "
-              f"{100 * np.mean(np.array(err) >= 67):.0f}% green")
+        print(f"{name:22}{st.mean(nat):9.0f}{100 * np.mean(np.array(nat) >= 67):6.0f}%"
+              f"{st.mean(err):15.0f}{100 * np.mean(np.array(err) >= 67):6.0f}%")
 
     # ARCTIC vs screened LibriSpeech: do the known-American readers agree with the screened set?
     print("\nARCTIC vs screened LibriSpeech means (F1/F2, Hz):")
@@ -464,7 +515,7 @@ def cmd_stats(a):
 
     if a.dry_run:
         return
-    out = with_spread({g: fit_group([t for t in kept if t["group"] == g], vowels) for g in ("man", "woman")}, h95)
+    out = make_spreads({g: fit_group([t for t in kept if t["group"] == g], vowels) for g in ("man", "woman")}, h95)
     out["child"] = child_from_adults(h95, out)
     meta = {"source": "native read sentences measured by this app's pipeline (wav2vec2 alignment, Praat median "
                       "over the middle 40% of the aligned vowel; glide = 20% -> 80% of the vowel nucleus): "
@@ -472,9 +523,10 @@ def cmd_stats(a):
                       "bdl, rms, slt, clb. scripts/calibrate_sentences.py",
             "words": "stressed one-syllable content words, CMU Pronouncing Dictionary; no vowel before /r/ "
                      "(except NURSE), no TRAP before nasals, no GOOSE after coronals",
-            "spread": f"sd_f1 / sd_f2 / rho / F3 sd = {SPREAD} x Hillenbrand's (see SPREAD in the script); the "
-                      "spread of native tokens in sentences is token_sd_* (every speaker weighted equally, tokens "
-                      "beyond z 3.5 dropped as measurement errors)",
+            "spread": "per strictness level (app/settings.py): lenient = the spread of native tokens in "
+                      "sentences (every speaker weighted equally, tokens beyond z 3.5 dropped as measurement "
+                      f"errors); balanced = {SPREAD} x Hillenbrand's; strict = the spread of the speakers' own "
+                      f"medians. Top-level sd_* / rho / f3.sd = {DEFAULT_LEVEL}",
             "duration": "dur_ratio = rate-normalized vowel length / the same speaker's average vowel, as the app "
                         "measures it; sd_log_dur = Hillenbrand's (hand-marked) -- the measured one, which includes "
                         "the alignment noise length_check adds on its own, is measured_sd_log_dur",

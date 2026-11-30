@@ -28,9 +28,21 @@ Players list. The profile picks the reference targets: adult men, adult women, o
 natives *reading sentences* (see Calibration). Each player's
 best score and attempt count per vowel are stored in `data/players.json` (override the path with the
 `VOWEL_COACH_DATA` env var). The list shows everyone's best for the selected vowel, with 👑 for the leader.
-Each player's best-scoring recording of every sentence is kept in `data/recordings/<player id>/<sentence id>.wav`
-(▶ My best plays it); a better attempt replaces it, an equal or worse one doesn't. Deleting a player deletes
-their recordings.
+Each player's best-scoring recording of every sentence is kept in
+`data/recordings/<player id>/<strictness>/<sentence id>.wav` (▶ My best plays it); a better attempt replaces
+it, an equal or worse one doesn't. Deleting a player deletes their recordings.
+
+**Strictness** (command panel, next to Listen speed; for everyone, saved in `data/settings.json`) sets how wide the targets are:
+
+| Level | Native readers, mean per word | A wrong vowel (/ɪ/ for /i/ …) |
+|---|---|---|
+| Lenient | 86 (85 % green) | 57 (42 % green) |
+| Balanced (default) | 73 (67 % green) | 36 (23 % green) |
+| Strict | 65 (57 % green) | 27 (17 % green) |
+
+Scores at different levels aren't comparable, so attempts, bests and best recordings are kept per level:
+switching shows that level's high scores, and switching back brings the others back. (Scores from before
+the sentence-level targets were reset on 30 Nov 2026; the old file and recordings are in `data/archive/`.)
 
 ## Run
 
@@ -70,7 +82,7 @@ Analyze a file without the UI:
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m unittest            # 62 tests, a few seconds (pytest works too, if installed)
+.venv\Scripts\python -m unittest            # 68 tests, a few seconds (pytest works too, if installed)
 $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that load wav2vec2
 ```
 
@@ -80,8 +92,9 @@ $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that lo
 - `test_calibrate_sentences`: which corpus words count as targets, speaker-balanced fitting.
 - `test_scoring`, `test_sentences`: targets, plausibility limits, z / score / colour / hints, glide,
   r-colour and length checks; the sentence bank, spelling rules (voiced/voiceless, syllables).
-- `test_players`, `test_api`: profiles, best scores, best recordings (replaced only by a higher
-  score, deleted with the player), merging, request validation, and that every sentence has its
+- `test_settings`: the strictness levels (ordered spreads, persisted, targets follow the setting).
+- `test_players`, `test_api`: profiles, best scores kept per strictness, best recordings (replaced only
+  by a higher score, deleted with the player), merging, request validation, and that every sentence has its
   readings. Player data goes to a temporary folder, never `data/`.
 - `test_readings` (slow): end to end on the shipped readings -- the scores must equal
   `static/audio/readings.json`. If a change to alignment / measurement / scoring moves them on
@@ -147,11 +160,13 @@ readers (LibriSpeech test-clean; targets fitted without them), mean position sco
 | Targets | Natives | green | Substitutions (/ɪ/ for /i/, /ɛ/ for /æ/ …) | green |
 |---|---|---|---|---|
 | Isolated words (Hillenbrand) | 44 | 32 % | 21 | 13 % |
-| Sentence averages, full native spread | 86 | 85 % | 56 | 41 % |
-| **Sentence averages, 1.5 × Hillenbrand spread (used)** | **73** | **67 %** | **36** | **23 %** |
-| Sentence averages, spread between speakers | 64 | 55 % | 27 | 15 % |
+| Lenient: sentence averages, full native spread | 86 | 85 % | 57 | 42 % |
+| **Balanced (default): sentence averages, 1.5 × Hillenbrand spread** | **73** | **67 %** | **36** | **23 %** |
+| Strict: sentence averages, spread between speakers (at least Hillenbrand's) | 65 | 57 % | 27 | 17 % |
 
-`SPREAD` in `scripts/calibrate_sentences.py` sets it. Glides and the /ɝ/ F3 also come from the
+All three are stored per vowel (`spread` in `app/sentence_targets.json`), ordered per axis (Lenient is
+never narrower than Balanced, Strict never wider), and the Strictness switch picks one; `SPREAD` in
+`scripts/calibrate_sentences.py` sets Balanced. Glides and the /ɝ/ F3 also come from the
 sentences (the /eɪ/ glide is ~2× the isolated-word one); length ratios too, with Hillenbrand's
 hand-marked spread (the length check adds its own measurement allowance). There is no free child
 corpus, so children are the Hillenbrand children × the adults' isolated-word → sentence ratios.

@@ -137,4 +137,9 @@ button:disabled { opacity: .5; cursor: wait; }
 
 /* command panel */
 #commands .controls { flex-wrap: wrap; gap: 6px 8px; }
-#commands .speed { margin-top: 8px; }
+#commands .panel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin-top: 8px; }
+#commands .panel-row .speed { margin-top: 0; }
+
+/* app-wide strictness switch (command panel) */
+.strictness { font-size: .85rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.strictness select { font-size: .85rem; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }

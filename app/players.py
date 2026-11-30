@@ -1,5 +1,9 @@
 """Player profiles and per-vowel high scores, persisted to data/players.json, plus each player's
-best recording of every sentence in data/recordings/<player id>/<sentence id>.wav."""
+best recording of every sentence in data/recordings/<player id>/<strictness>/<sentence id>.wav.
+
+Scores depend on the strictness setting (app/settings.py), so attempts, bests and best recordings
+are kept per strictness level ("boards"). The vowel-length history describes the player's speech,
+not a score, and is shared by all levels."""
 
 import json
 import os
@@ -10,6 +14,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import settings
 from .vowels import voice_for
 
 DATA_FILE = Path(os.environ.get("VOWEL_COACH_DATA",
@@ -31,25 +36,37 @@ class VowelStats:
 
 
 @dataclass
+class Board:
+    """A player's scores at one strictness level."""
+    stats: dict[str, VowelStats] = field(default_factory=dict)
+    # sentence id -> {"score", "at"}: best attempt at that exact sentence (its recording is kept)
+    sentence_best: dict[str, dict] = field(default_factory=dict)
+
+
+@dataclass
 class Player:
     id: str
     name: str
     sex: str
     age: str
     created: str
-    stats: dict[str, VowelStats] = field(default_factory=dict)
     lengths: dict[str, list[float]] = field(default_factory=dict)
-    # sentence id -> {"score", "at"}: best attempt at that exact sentence (its recording is kept)
-    sentence_best: dict[str, dict] = field(default_factory=dict)
+    boards: dict[str, Board] = field(default_factory=dict)  # strictness level -> scores
 
     @property
     def voice(self) -> str:
         return voice_for(self.sex, self.age)
 
+    def board(self, strictness: str | None = None) -> Board:
+        """Scores at `strictness` (default: the current setting); empty if none yet."""
+        return self.boards.get(strictness or settings.strictness(), Board())
+
     def to_dict(self) -> dict:
-        d = asdict(self)
-        d["voice"] = self.voice
-        return d
+        """The API view: scores at the current strictness only."""
+        b = self.board()
+        return {"id": self.id, "name": self.name, "sex": self.sex, "age": self.age, "created": self.created,
+                "voice": self.voice, "stats": {v: asdict(s) for v, s in b.stats.items()},
+                "sentence_best": b.sentence_best, "lengths": self.lengths}
 
 
 def _now() -> str:
@@ -59,9 +76,15 @@ def _now() -> str:
 def _load() -> list[Player]:
     if not DATA_FILE.exists():
         return []
-    raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    return [Player(**{**p, "stats": {v: VowelStats(**s) for v, s in p.get("stats", {}).items()}})
-            for p in raw]
+    players = []
+    for p in json.loads(DATA_FILE.read_text(encoding="utf-8")):
+        # files from before the strictness setting have top-level "stats" / "sentence_best", scored
+        # against the old isolated-word targets: not comparable, so they are dropped
+        boards = {lv: Board({v: VowelStats(**s) for v, s in b.get("stats", {}).items()},
+                            b.get("sentence_best", {}))
+                  for lv, b in p.get("boards", {}).items()}
+        players.append(Player(p["id"], p["name"], p["sex"], p["age"], p["created"], p.get("lengths", {}), boards))
+    return players
 
 
 def _save(players: list[Player]) -> None:
@@ -131,16 +154,19 @@ def delete_player(player_id: str) -> None:
 
 
 def record_score(player_id: str, vowel: str, score: int, lengths: list[float] | None = None,
-                 sentence_id: str | None = None, wav: bytes | None = None) -> tuple[VowelStats, bool, bool]:
-    """Count the attempt and remember its word lengths. If it beats the player's best score on this
-    sentence, its recording replaces the previous best one. Returns (vowel stats, new vowel best,
-    new sentence best)."""
+                 sentence_id: str | None = None, wav: bytes | None = None,
+                 strictness: str | None = None) -> tuple[VowelStats, bool, bool]:
+    """Count the attempt on the board of `strictness` (default: the current setting) and remember its
+    word lengths. If it beats the player's best score on this sentence, its recording replaces the
+    previous best one. Returns (vowel stats, new vowel best, new sentence best)."""
+    level = strictness or settings.strictness()
     with _lock:
         players = _load()
         player = next((p for p in players if p.id == player_id), None)
         if player is None:
             raise KeyError(player_id)
-        st = player.stats.setdefault(vowel, VowelStats())
+        board = player.boards.setdefault(level, Board())
+        st = board.stats.setdefault(vowel, VowelStats())
         st.attempts += 1
         new_best = score > st.best
         if new_best:
@@ -151,21 +177,21 @@ def record_score(player_id: str, vowel: str, score: int, lengths: list[float] | 
             del hist[:-LENGTH_HISTORY]
         new_sentence_best = False
         if sentence_id and wav:
-            prev = player.sentence_best.get(sentence_id)
+            prev = board.sentence_best.get(sentence_id)
             if prev is None or score > prev["score"]:
-                _write_recording(player_id, sentence_id, wav)  # overwrites (= deletes) the old best
-                player.sentence_best[sentence_id] = {"score": score, "at": _now()}
+                _write_recording(player_id, sentence_id, wav, level)  # overwrites (= deletes) the old best
+                board.sentence_best[sentence_id] = {"score": score, "at": _now()}
                 new_sentence_best = True
         _save(players)
         return st, new_best, new_sentence_best
 
 
-def recording_path(player_id: str, sentence_id: str) -> Path:
-    return RECORDINGS_DIR / player_id / f"{sentence_id}.wav"
+def recording_path(player_id: str, sentence_id: str, strictness: str | None = None) -> Path:
+    return RECORDINGS_DIR / player_id / (strictness or settings.strictness()) / f"{sentence_id}.wav"
 
 
-def _write_recording(player_id: str, sentence_id: str, wav: bytes) -> None:
-    path = recording_path(player_id, sentence_id)
+def _write_recording(player_id: str, sentence_id: str, wav: bytes, strictness: str) -> None:
+    path = recording_path(player_id, sentence_id, strictness)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_bytes(wav)
@@ -174,8 +200,9 @@ def _write_recording(player_id: str, sentence_id: str, wav: bytes) -> None:
 
 def merge_players(incoming: list[dict]) -> int:
     """Fold in players a browser kept in localStorage (the short-lived browser-storage version).
-    Same id: keep the higher best / attempt count per vowel, and the length history of whichever
-    side had more attempts. Unknown id: add the player (name suffixed if it clashes).
+    Their scores were made against the old isolated-word targets and are not comparable, so only the
+    profiles and vowel-length histories come over. Same id: take the browser's length history for a
+    vowel if it is longer. Unknown id: add the player (name suffixed if it clashes).
     Returns the number of players changed or added."""
     changed = 0
     with _lock:
@@ -184,8 +211,6 @@ def merge_players(incoming: list[dict]) -> int:
         for raw in incoming:
             if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
                 continue
-            stats = {v: VowelStats(int(s.get("best", 0)), int(s.get("attempts", 0)), s.get("best_at"))
-                     for v, s in (raw.get("stats") or {}).items() if isinstance(s, dict)}
             lengths = {v: [float(x) for x in xs][-LENGTH_HISTORY:]
                        for v, xs in (raw.get("lengths") or {}).items() if isinstance(xs, list)}
             p = by_id.get(raw["id"])
@@ -202,13 +227,9 @@ def merge_players(incoming: list[dict]) -> int:
                 p = Player(raw["id"], name, raw["sex"], raw["age"], str(raw.get("created") or _now()))
                 players.append(p)
                 by_id[p.id] = p
-            for v, s in stats.items():
-                mine = p.stats.setdefault(v, VowelStats())
-                if s.attempts > mine.attempts and v in lengths:
-                    p.lengths[v] = lengths[v]
-                if s.best > mine.best:
-                    mine.best, mine.best_at = s.best, s.best_at
-                mine.attempts = max(mine.attempts, s.attempts)
+            for v, xs in lengths.items():
+                if len(xs) > len(p.lengths.get(v, [])):
+                    p.lengths[v] = xs
             changed += before is None or asdict(p) != before
         if changed:
             _save(players)
