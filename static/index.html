@@ -45,6 +45,22 @@
         </form>
       </section>
 
+      <!-- all practice commands in one place, above the sentence and results -->
+      <section id="commands" class="card" hidden>
+        <div class="controls">
+          <button id="rec" class="primary">● Record</button>
+          <button id="retry" class="primary" hidden title="Clear this result and record again">Try again</button>
+          <button id="play" title="Hear a model reading (synthetic American voice)">▶ Listen</button>
+          <button id="play-best" title="Hear your best-scoring recording of this sentence" disabled>▶ My best</button>
+          <button id="new-sentence">New sentence</button>
+          <button id="clear-dots" title="Remove earlier dots and arrows for this vowel from the chart (scores are kept)">Clear chart</button>
+        </div>
+        <label class="speed" title="Playback speed of the model reading and your best recording (pitch is kept)">
+          Listen speed <input id="speed" type="range" min="0.5" max="1" step="0.05" value="1">
+          <output id="speed-out">1.00×</output>
+        </label>
+      </section>
+
       <section id="panel" class="card">
         <div id="intro">
           <h2>Choose a vowel</h2>
@@ -56,17 +72,6 @@
           <h2><span id="v-ipa"></span> <small id="v-name"></small></h2>
           <p class="hint"><span id="who-practices"></span> Read this sentence aloud at a natural pace. Highlighted words are scored.</p>
           <p id="sentence"></p>
-          <div class="controls">
-            <button id="rec" class="primary">● Record</button>
-            <button id="play" title="Hear a model reading (synthetic American voice)">▶ Listen</button>
-            <button id="play-best" title="Hear your best-scoring recording of this sentence" disabled>▶ My best</button>
-            <button id="new-sentence">New sentence</button>
-            <button id="clear-dots" title="Remove earlier dots and arrows for this vowel from the chart (scores are kept)">Clear chart</button>
-          </div>
-          <label class="speed" title="Playback speed of the model reading (pitch is kept)">
-            Listen speed <input id="speed" type="range" min="0.5" max="1" step="0.05" value="1">
-            <output id="speed-out">1.00×</output>
-          </label>
           <p id="reading" hidden></p>
           <p id="status" aria-live="polite"></p>
 
@@ -74,7 +79,6 @@
             <div class="result-head">
               <div class="score"><span id="score"></span><small>/100</small></div>
               <p id="best"></p>
-              <button id="retry" class="primary">Try again</button>
             </div>
             <ul id="checks"></ul>
             <ul id="words"></ul>

@@ -224,6 +224,7 @@ async function selectVowel(t) {
   state.result = null;
   $("intro").hidden = true;
   $("practice").hidden = false;
+  $("commands").hidden = false;
   $("v-ipa").textContent = `/${t.ipa}/`;
   $("v-name").textContent = `${t.keyword} — as in “${t.example}”`;
   renderPlayers();
@@ -504,6 +505,9 @@ $("retry").addEventListener("click", () => {
 $("new-sentence").addEventListener("click", newSentence);
 $("play").addEventListener("click", togglePlay);
 $("play-best").addEventListener("click", toggleBest);
+// "Try again" sits in the command panel: show it exactly while there is a result to retry
+new MutationObserver(() => { $("retry").hidden = $("result").hidden; })
+  .observe($("result"), { attributes: true, attributeFilter: ["hidden"] });
 $("speed").addEventListener("input", (e) => setSpeed(e.target.value));
 setSpeed(localStorage.getItem(SPEED_KEY) ?? 1);
 // forget the earlier attempts' dots/arrows for this vowel (and the model reading's); scores stay
