@@ -38,6 +38,7 @@ CORPORA = ROOT / "data" / "corpora"
 TOKENS = CORPORA / "tokens.jsonl"
 OUT_JSON = ROOT / "app" / "sentence_targets.json"
 H95_JSON = ROOT / "app" / "h95_targets.json"
+REDUCED_JSON = ROOT / "app" / "reduced_vowels.json"
 
 ARPA = {"IY": "i", "IH": "ih", "EY": "ey", "EH": "eh", "AE": "ae", "AA": "aa", "AO": "ao",
         "OW": "ow", "UH": "uh", "UW": "uw", "AH": "ah", "ER": "er"}
@@ -133,6 +134,62 @@ def target_vowel(word: str, cmu: dict) -> tuple[str, tuple[int, int]] | None:
     return (vowel, span) if span else None
 
 
+# ---------- unstressed (reduced) vowels (app/reduction.py) ----------
+
+# function words natives reduce to a short schwa in connected speech -> the letters of that vowel
+# (not "for", "her", "or": an r-coloured schwa; not "can", "that": ambiguous)
+REDUCED_FUNCTION = {"A": (0, 1), "AN": (0, 1), "THE": (2, 3), "TO": (1, 2), "OF": (0, 1), "AND": (0, 1),
+                    "FROM": (2, 3), "AT": (0, 1), "AS": (0, 1), "WAS": (1, 2)}
+_VOWELS = set("AEIOU")
+
+
+def _letter_groups(letters: str) -> list[tuple[int, int]]:
+    groups = [m.span() for m in _GROUP.finditer(letters)]
+    groups = [(a + 1, b) if letters[a] == "U" and a > 0 and letters[a - 1] == "Q" else (a, b) for a, b in groups]
+    return [(a, b) for a, b in groups if b > a]
+
+
+def reduced_spans(words: list[str], cmu: dict) -> list[tuple[int, tuple[int, int]]]:
+    """(word index, letter span) of each unstressed vowel natives reduce to schwa, for words given as
+    upper-case letters (apostrophes kept): function words (REDUCED_FUNCTION; not before a vowel or
+    sentence-final, where they keep a full vowel: "the apple", "what for?"), and schwas (AH0) of longer
+    words whose vowel letters map one-to-one on the dictionary's vowels ("b[a]sk{e}t", "{a}bout") --
+    except before a final n / l / m, where natives say a syllabic consonant ("kitten", "little")."""
+    out = []
+    last = len(words) - 1
+    for wi, w in enumerate(words):
+        core = w[:-2] if w.endswith("'S") else w
+        nxt = words[wi + 1] if wi < last else ""
+        if core in REDUCED_FUNCTION:
+            if wi < last and nxt[:1] not in _VOWELS:
+                out.append((wi, REDUCED_FUNCTION[core]))
+            continue
+        prons = cmu.get(core)
+        if not prons or "'" in core:
+            continue
+        shapes = {tuple(p[-1] for p in ph if p[-1].isdigit()) for ph in prons}
+        if len(shapes) != 1:
+            continue  # pronunciations disagree on the syllables
+        ph = prons[0]
+        vowels = [(i, p) for i, p in enumerate(ph) if p[-1].isdigit()]
+        if len(vowels) < 2:
+            continue
+        groups = _letter_groups(core)
+        if len(groups) == len(vowels) + 1 and core[groups[-1][0]:groups[-1][1]] == "E" and \
+                re.fullmatch(r"[SD]?", core[groups[-1][1]:]):
+            groups = groups[:-1]  # silent final e ("palace", "spokes")
+        if len(groups) != len(vowels):
+            continue
+        for (i, p), span in zip(vowels, groups):
+            if p != "AH0":
+                continue
+            rest = ph[i + 1:]
+            if rest and rest[0] in ("N", "L", "M") and all(q in ("Z", "S", "D") for q in rest[1:]):
+                continue  # syllabic consonant
+            out.append((wi, span))
+    return out
+
+
 # ---------- corpora ----------
 
 def utterances() -> list[dict]:
@@ -213,7 +270,7 @@ def _measure(utt: dict) -> list[dict]:
     if snd.n_channels > 1:
         snd = snd.convert_to_mono()
     try:
-        al = aligner.align(audio.to_16k(snd), sent)
+        al = aligner.align(audio.to_16k(snd), sent, reduced_spans([w.letters for w in sent.words], _cmu))
     except ValueError:
         return []
     group, last = utt["group"], len(sent.words) - 1
@@ -237,7 +294,22 @@ def _measure(utt: dict) -> list[dict]:
                     "f1": round(m.f1, 1), "f2": round(m.f2, 1), "f3": round(m.f3, 1) if m.f3 else None,
                     "glide": glide, "conf": round(seg.confidence, 2),
                     "log_len": (round(scoring.word_log_length(dur, rate, word.voiceless_after), 4)
-                                if seg.word_index != last and rate > 0.02 and dur > 0 else None)})
+                                if seg.word_index != last and rate > 0.02 and dur > 0 else None),
+                    "raw_dur": round(seg.end - seg.start, 3)})
+    # unstressed vowels: length relative to the sentence's stressed target vowels (aligner intervals,
+    # both), and quality -- as app/reduction.py measures a player
+    ref = [s.end - s.start for s in al.segments if s.confidence >= scoring.MIN_CONFIDENCE]
+    if ref:
+        ref_dur = st.median(ref)
+        for seg in al.reduced:
+            if seg.confidence < scoring.MIN_CONFIDENCE or seg.end <= seg.start:
+                continue
+            m = formants.measure_full(snd, seg.start, seg.end, MAX_FORMANT_HZ[group])
+            ok = m is not None and plausible(m.f1, m.f2, group)
+            out.append({"kind": "reduced", "speaker": utt["speaker"], "group": group, "corpus": utt["corpus"],
+                        "word": sent.words[seg.word_index].letters, "conf": round(seg.confidence, 2),
+                        "f1": round(m.f1, 1) if ok else None, "f2": round(m.f2, 1) if ok else None,
+                        "log_ratio": round(math.log((seg.end - seg.start) / ref_dur), 4)})
     return out
 
 
@@ -260,8 +332,10 @@ def cmd_measure(a):
 
 # ---------- stats ----------
 
-def load_tokens() -> list[dict]:
-    return [json.loads(x) for x in TOKENS.read_text(encoding="utf-8").splitlines()]
+def load_tokens(kind: str = "target") -> list[dict]:
+    """Measured tokens: "target" = stressed vowels of target words, "reduced" = unstressed ones."""
+    return [t for t in map(json.loads, TOKENS.read_text(encoding="utf-8").splitlines())
+            if t.get("kind", "target") == kind]
 
 
 def rhotic_index(toks: list[dict]) -> float | None:
@@ -510,6 +584,75 @@ def contrast_thresholds(kept: list[dict], targets: dict, draws: int = 200, seed:
     return out
 
 
+def reduction_norms(red: list[dict], h95: dict) -> dict:
+    """Per group: natives' unstressed-vowel length (log of interval / the sentence's stressed vowels,
+    speaker-balanced mean and token SD) and schwa F1/F2 (fit_vowel: token spread, outliers dropped).
+    Children: adult lengths, schwa formants x the Hillenbrand child/adult ratio."""
+    out = {}
+    for g in ("man", "woman"):
+        toks = [t for t in red if t["group"] == g]
+        spk = defaultdict(int)
+        for t in toks:
+            spk[t["speaker"]] += 1
+        w = np.array([1.0 / spk[t["speaker"]] for t in toks])
+        lr = np.array([t["log_ratio"] for t in toks])
+        mu = float((w / w.sum()) @ lr)
+        sd = float(math.sqrt((w / w.sum()) @ (lr - mu) ** 2))
+        q = fit_vowel([t for t in toks if t["f1"]])
+        q.pop("_keep")
+        out[g] = {"log_ratio": round(mu, 3), "sd_log_ratio": round(sd, 3),
+                  **{k: q[k] for k in ("f1", "f2", "sd_f1", "sd_f2", "rho")},
+                  "n": len(spk), "n_tokens": len(toks)}
+    ratio = {k: st.mean(h95["child"][v][k] / st.mean(h95[g][v][k] for g in ("man", "woman")) for v in h95["child"])
+             for k in ("f1", "f2")}
+    a = {k: st.mean(out[g][k] for g in ("man", "woman")) for k in out["man"]}
+    out["child"] = {"log_ratio": round(a["log_ratio"], 3), "sd_log_ratio": round(a["sd_log_ratio"], 3),
+                    "f1": round(a["f1"] * ratio["f1"]), "f2": round(a["f2"] * ratio["f2"]),
+                    "sd_f1": round(a["sd_f1"] * ratio["f1"], 1), "sd_f2": round(a["sd_f2"] * ratio["f2"], 1),
+                    "rho": round(a["rho"], 3), "scaled_from_adults": True}
+    return out
+
+
+def _full_vowel_z(stressed: list[dict], norms: dict) -> list[float]:
+    """Length z of natives' stressed (full) vowels as if said in an unstressed slot: their interval
+    relative to the speaker's median stressed vowel. /ʌ/ is left out: it is schwa-like by nature."""
+    med = defaultdict(list)
+    for t in stressed:
+        med[t["speaker"]].append(t["raw_dur"])
+    med = {k: st.median(v) for k, v in med.items()}
+    return [(math.log(t["raw_dur"] / med[t["speaker"]]) - norms[t["group"]]["log_ratio"])
+            / norms[t["group"]]["sd_log_ratio"] for t in stressed if t["vowel"] != "ah"]
+
+
+def _reduced_z(red: list[dict], norms: dict) -> list[float]:
+    return [(t["log_ratio"] - norms[t["group"]]["log_ratio"]) / norms[t["group"]]["sd_log_ratio"] for t in red]
+
+
+def _means_of(zs: list[float], k: int, rng, draws: int = 20000) -> np.ndarray:
+    """Sentence-level: the mean z of k unstressed vowels (practice sentences have 1-3)."""
+    return np.array([np.mean(rng.choice(zs, k)) for _ in range(draws)])
+
+
+def reduction_scale(red: list[dict], stressed: list[dict], norms: dict) -> dict:
+    """Score curve of the sentence's mean length z: 100 up to what 75 % of natives' sentences reach,
+    0 at the median of full vowels said in those slots (two unstressed vowels per sentence)."""
+    rng = np.random.default_rng(0)
+    nat = _means_of(_reduced_z(red, norms), 2, rng)
+    full = _means_of(_full_vowel_z(stressed, norms), 2, rng)
+    return {"z_full_score": round(float(np.percentile(nat, 75)), 3), "z_zero_score": round(float(np.median(full)), 3)}
+
+
+def reduction_report(red: list[dict], stressed: list[dict], norms: dict, scale: dict) -> None:
+    """Held-out check, per sentence (2 unstressed vowels): natives vs full vowels in their place."""
+    from app import reduction
+    rng = np.random.default_rng(1)
+    for name, zs in (("natives' unstressed vowels", _reduced_z(red, norms)),
+                     ("full vowels in their place", _full_vowel_z(stressed, norms))):
+        sc = np.array([reduction.length_score(z, scale) for z in _means_of(zs, 2, rng, 5000)])
+        print(f"  {name:28} mean {sc.mean():5.1f}  green {100 * np.mean(sc >= 67):4.0f}%  "
+              f"red {100 * np.mean(sc < 33):4.0f}%")
+
+
 SUBSTITUTIONS = [("i", "ih"), ("ih", "i"), ("ih", "eh"), ("eh", "ae"), ("ae", "eh"), ("ae", "aa"), ("aa", "ah"),
                  ("ah", "aa"), ("ao", "ow"), ("uh", "uw"), ("uw", "uh"), ("ey", "eh"), ("eh", "ih"), ("ah", "uh")]
 
@@ -578,8 +721,22 @@ def cmd_stats(a):
     print("\nvowel contrasts (natives, ratio of the native gap from", CONTRAST_WORDS, "words each):")
     for k, v in contrasts["thresholds"].items():
         print(f"  {k:6} {v}")
-    OUT_JSON.write_text(json.dumps({"meta": meta, "targets": out, "contrasts": contrasts}, indent=2,
-                                   ensure_ascii=False), encoding="utf-8")
+    keep_spk = {t["speaker"] for t in kept}
+    red = [t for t in load_tokens("reduced") if t["speaker"] in keep_spk and t["conf"] >= -4.0]
+    reduction = reduction_norms(red, h95) if red else {}
+    if red:
+        print("\nunstressed vowels (natives):", {g: {k: v for k, v in n.items() if k in ("log_ratio", "sd_log_ratio",
+                                                  "f1", "f2", "n_tokens")} for g, n in reduction.items()})
+        test_red = [t for t in red if t["corpus"] == "libri-test-clean"]
+        train_red = [t for t in red if t["corpus"] != "libri-test-clean"]
+        norms_train = reduction_norms(train_red, h95)
+        scale_train = reduction_scale(train_red, [t for t in train if "raw_dur" in t], norms_train)
+        print("  held-out (test-clean) sentences with 2 unstressed vowels, scored by norms fitted without them:")
+        reduction_report(test_red, [t for t in test if "raw_dur" in t], norms_train, scale_train)
+        reduction["scale"] = reduction_scale(red, [t for t in kept if "raw_dur" in t], reduction)
+        print("  score curve:", reduction["scale"])
+    OUT_JSON.write_text(json.dumps({"meta": meta, "targets": out, "contrasts": contrasts, "reduction": reduction},
+                                   indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nwrote {OUT_JSON.relative_to(ROOT)}")
     print(f"{'':6}{'man: Hillenbrand -> sentences':>44}{'woman':>40}")
     for v in vowels:
@@ -593,6 +750,23 @@ def cmd_stats(a):
         print(f"F3    {g:6} er: {h95[g]['er']['f3']['mean']} -> {out[g]['er']['f3']}")
 
 
+def cmd_mark_reduced(a):
+    """Write app/reduced_vowels.json: each practice sentence's unstressed vowels (reduced_spans), so the
+    app needs no pronouncing dictionary. Re-run after editing app/sentences.py."""
+    from app.sentences import SENTENCES, parse
+    cmu = load_cmudict()
+    out = {}
+    for v, items in SENTENCES.items():
+        for i, marked in enumerate(items, start=1):
+            sid = f"{v}-{i}"
+            words = [w.letters for w in parse(sid, v, marked).words]
+            out[sid] = [[wi, a_, b_] for wi, (a_, b_) in reduced_spans(words, cmu)]
+    REDUCED_JSON.write_text(json.dumps({"meta": "sentence id -> [word index, letter start, letter end] of each "
+                                                "unstressed vowel; scripts/calibrate_sentences.py mark-reduced",
+                                        "reduced": out}, indent=1), encoding="utf-8")
+    print(f"wrote {REDUCED_JSON.relative_to(ROOT)}: {sum(map(len, out.values()))} vowels in {len(out)} sentences")
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -602,8 +776,9 @@ def main():
     s = sub.add_parser("stats")
     s.add_argument("--rhotic-max", type=float, default=0.85, help="keep speakers at or below this rhotic index")
     s.add_argument("--dry-run", action="store_true", help="report only, don't write the targets")
+    sub.add_parser("mark-reduced")
     a = p.parse_args()
-    {"measure": cmd_measure, "stats": cmd_stats}[a.cmd](a)
+    {"measure": cmd_measure, "stats": cmd_stats, "mark-reduced": cmd_mark_reduced}[a.cmd](a)
 
 
 if __name__ == "__main__":

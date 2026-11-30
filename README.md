@@ -56,6 +56,19 @@ words as a player starts with (5 of each): green = what 85 % of them reach, yell
 6 speakers — few corpus words qualify for /u/). Needs 3 words of each vowel. Hovering a pair draws both
 vowels on the chart: the natives' in green, the player's in the pair's colour.
 
+**Weak syllables.** Natives say the unstressed vowels of a sentence — "the", "a", "to", "of", "and",
+the "-et" of "basket", the "a-" of "alone" — as a short, weak "uh"; giving every syllable a full vowel
+is one of the clearest marks of an accent. The sentence shows these words with a dotted underline
+(coloured after an attempt), and the result gets a "Weak syllables" row. They're found automatically
+from the CMU Pronouncing Dictionary (`scripts/calibrate_sentences.py mark-reduced` → `app/reduced_vowels.json`:
+106 vowels in 64 of the 72 sentences; "the" before a vowel and sentence-final words keep a full vowel and
+aren't checked). The score is each vowel's length relative to the sentence's stressed target vowels, against
+native readers measured the same way (theirs average 0.3×): 100 up to what 75 % of natives' sentences
+reach, 0 at the typical full vowel. On held-out readers: natives' sentences 92 (90 % green), the same slots
+with full vowels 17 (79 % red). The vowel quality ("uh"-ness) is measured too but only feeds the hint — it
+barely separates reduced from full vowels, since a native's schwa takes its colour from the consonants
+around it. Shown, not counted in the vowel score (`REDUCTION_WEIGHT` in `app/reduction.py`).
+
 ## Run
 
 ```powershell
@@ -94,7 +107,7 @@ Analyze a file without the UI:
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m unittest            # 74 tests, a few seconds (pytest works too, if installed)
+.venv\Scripts\python -m unittest            # 80 tests, a few seconds (pytest works too, if installed)
 $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that load wav2vec2
 ```
 
@@ -104,6 +117,7 @@ $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that lo
 - `test_calibrate_sentences`: which corpus words count as targets, speaker-balanced fitting.
 - `test_scoring`, `test_sentences`: targets, plausibility limits, z / score / colour / hints, glide,
   r-colour and length checks; the sentence bank, spelling rules (voiced/voiceless, syllables).
+- `test_reduction`: which vowels count as unstressed, the length score, the check on synthetic speech.
 - `test_contrast`: the contrast ratio (native-like 1, merged 0, voice size cancels out), colours, history.
 - `test_settings`: the strictness levels (ordered spreads, persisted, targets follow the setting).
 - `test_players`, `test_api`: profiles, best scores kept per strictness, best recordings (replaced only
@@ -136,6 +150,7 @@ browser mic ──raw PCM──▶ WAV ──▶ POST /api/analyze
 | `scripts/calibrate.py` | Measurement / aligner calibration against the Hillenbrand recordings (see below) |
 | `app/players.py` | Player profiles, per-vowel high scores, recent vowel lengths (JSON file, atomic writes) |
 | `app/sentences.py` | Sentence bank; mark vowel letters with `[ ]`, e.g. `P[a]t's c[a]t` |
+| `app/reduction.py`, `app/reduced_vowels.json` | Weak-syllable check; each sentence's unstressed vowels (generated) |
 | `app/contrast.py` | Vowel contrasts from the player's own recent formants |
 | `app/scoring.py` | All thresholds (ellipse size, color cut-offs, score curve) |
 | `static/` | Vanilla JS UI: SVG chart, AudioWorklet recorder, WAV encoder |
@@ -163,7 +178,7 @@ targets' **averages** come from natives reading connected text, measured by the 
 
 ```powershell
 # data\corpora: LibriSpeech\{dev,test}-clean + SPEAKERS.TXT, arctic\cmu_us_*_arctic, cmudict.dict
-.venv\Scripts\python -m scripts.calibrate_sentences measure   # 9,850 utterances -> 19,147 vowels, ~10 min
+.venv\Scripts\python -m scripts.calibrate_sentences measure   # 9,850 utterances -> 19,147 stressed + 31,293 unstressed vowels, ~10 min
 .venv\Scripts\python -m scripts.calibrate_sentences stats     # -> app\sentence_targets.json + report
 ```
 

@@ -1204,5 +1204,43 @@
         "speakers": 6
       }
     }
+  },
+  "reduction": {
+    "man": {
+      "log_ratio": -1.22,
+      "sd_log_ratio": 0.693,
+      "f1": 410,
+      "f2": 1516,
+      "sd_f1": 109.0,
+      "sd_f2": 316.1,
+      "rho": 0.017,
+      "n": 33,
+      "n_tokens": 13119
+    },
+    "woman": {
+      "log_ratio": -1.18,
+      "sd_log_ratio": 0.689,
+      "f1": 498,
+      "f2": 1776,
+      "sd_f1": 154.7,
+      "sd_f2": 332.8,
+      "rho": 0.058,
+      "n": 38,
+      "n_tokens": 14161
+    },
+    "child": {
+      "log_ratio": -1.2,
+      "sd_log_ratio": 0.691,
+      "f1": 516,
+      "f2": 1938,
+      "sd_f1": 149.8,
+      "sd_f2": 382.0,
+      "rho": 0.038,
+      "scaled_from_adults": true
+    },
+    "scale": {
+      "z_full_score": 0.485,
+      "z_zero_score": 1.736
+    }
   }
 }

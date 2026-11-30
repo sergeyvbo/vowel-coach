@@ -260,15 +260,26 @@ function renderSentence() {
     for (const p of state.result.points) byIdx.set(p.word_index, p.color);
     for (const m of state.result.missing) byIdx.set(m.word_index, "missing");
   }
+  // unstressed vowels (dotted underline), coloured by the reduction check once there is a result
+  const reduced = new Map();
+  for (const it of state.result?.reduction?.items || []) reduced.set(it.word_index, colorOf(it.score));
   state.sentence.words.forEach((w, i) => {
     if (i) box.append(" ");
+    let node = w.text;
     if (w.target) {
-      const m = document.createElement("mark");
-      m.textContent = w.text;
-      if (byIdx.has(i)) m.className = byIdx.get(i);
-      hoverWord(m, w.text);
-      box.append(m);
-    } else box.append(w.text);
+      node = document.createElement("mark");
+      node.textContent = w.text;
+      if (byIdx.has(i)) node.className = byIdx.get(i);
+      hoverWord(node, w.text);
+    }
+    if (w.reduced) {
+      const u = document.createElement("span");
+      u.className = `reduced ${reduced.get(i) || ""}`;
+      u.title = "Unstressed: say it short and weak, a quick neutral “uh”";
+      u.append(node);
+      node = u;
+    }
+    box.append(node);
   });
 }
 
@@ -310,6 +321,8 @@ function renderChecks(r) {
   if (r.rhotic) rows.push({ label: "R-colour", ...r.rhotic, text: r.rhotic.hint });
   if (r.length?.pending) rows.push({ label: "Length", score: null, color: "missing", text: r.length.hint });
   else if (r.length) rows.push({ label: "Length", ...r.length, text: r.length.hint });
+  if (r.reduction) rows.push({ label: "Weak syllables", ...r.reduction,
+    text: r.reduction.scored ? r.reduction.hint : `${r.reduction.hint} (Shown only: not counted in the score.)` });
   const list = $("checks");
   list.replaceChildren();
   for (const row of rows) {

@@ -9,9 +9,11 @@ n/m is raised), keep the vowel in stressed syllables, and put GOOSE /u/ after li
 h/k/g -- after t/d/s/n/l/r/ch it is fronted even in native speech ("new", "soup").
 """
 
+import json
 import random
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 SENTENCES: dict[str, list[str]] = {
     "i":  ["W[e] s[ee] thr[ee] gr[ee]n tr[ee]s by the str[ee]t.",
@@ -133,13 +135,17 @@ class Sentence:
     vowel: str
     text: str
     words: list[Word]
+    # unstressed vowels natives reduce to a short "uh": (word index, letter span) -- app/reduction.py
+    reduced: list[tuple[int, tuple[int, int]]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
+        red = {wi for wi, _ in self.reduced}
         return {
             "id": self.id,
             "vowel": self.vowel,
             "text": self.text,
-            "words": [{"text": w.display, "target": w.vowel_span is not None} for w in self.words],
+            "words": [{"text": w.display, "target": w.vowel_span is not None, "reduced": i in red}
+                      for i, w in enumerate(self.words)],
         }
 
     @property
@@ -174,6 +180,12 @@ _BANK: dict[str, Sentence] = {
     for v, items in SENTENCES.items()
     for i, s in enumerate(items, start=1)
 }
+# generated from the CMU Pronouncing Dictionary: scripts/calibrate_sentences.py mark-reduced
+_REDUCED_FILE = Path(__file__).with_name("reduced_vowels.json")
+if _REDUCED_FILE.exists():
+    for _sid, _spans in json.loads(_REDUCED_FILE.read_text(encoding="utf-8"))["reduced"].items():
+        if _sid in _BANK:
+            _BANK[_sid].reduced = [(wi, (a, b)) for wi, a, b in _spans]
 
 
 def get_sentence(sentence_id: str) -> Sentence:

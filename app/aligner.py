@@ -9,7 +9,7 @@ Montreal Forced Aligner later (same interface: return vowel intervals per target
 """
 
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -100,6 +100,7 @@ def _ctc_viterbi(log_probs: np.ndarray, tokens: list[int], blank: int) -> np.nda
 class Alignment:
     segments: list[VowelSegment]
     speech_sec: float  # first to last aligned character, minus pauses: used for speaking-rate normalization
+    reduced: list[VowelSegment] = field(default_factory=list)  # the `extra` spans (unstressed vowels)
 
 
 def align_vowels(samples_16k: np.ndarray, sentence: Sentence) -> list[VowelSegment]:
@@ -115,7 +116,10 @@ def _speech_sec(frame_tok: np.ndarray) -> float:
     return (voiced[-1] - voiced[0] + 1 - pause) * FRAME_SEC
 
 
-def align(samples_16k: np.ndarray, sentence: Sentence) -> Alignment:
+def align(samples_16k: np.ndarray, sentence: Sentence,
+          extra: list[tuple[int, tuple[int, int]]] | None = None) -> Alignment:
+    """Vowel intervals of the sentence's target words, and of `extra` (word index, letter span)
+    vowels -- the unstressed ones (app/reduction.py) -- returned separately as .reduced."""
     _, processor = _load()
     vocab = processor.tokenizer.get_vocab()
     blank = processor.tokenizer.pad_token_id
@@ -123,16 +127,22 @@ def align(samples_16k: np.ndarray, sentence: Sentence) -> Alignment:
 
     tokens: list[int] = []
     # per target word: (word index, token indices of vowel letters, token indices of whole word)
-    targets: list[tuple[int, list[int], list[int]]] = []
+    targets: list[tuple[int, list[int], list[int], bool]] = []  # (..., is an extra span)
+    firsts = []
     for wi, word in enumerate(sentence.words):
         if wi > 0:
             tokens.append(sep)
         first = len(tokens)
+        firsts.append(first)
         tokens.extend(vocab[c] for c in word.letters)
         if word.vowel_span:
             a, b = word.vowel_span
             targets.append((wi, list(range(first + a, first + b)),
-                            list(range(first, first + len(word.letters)))))
+                            list(range(first, first + len(word.letters))), False))
+    for wi, (a, b) in extra or []:
+        first = firsts[wi]
+        targets.append((wi, list(range(first + a, first + b)),
+                        list(range(first, first + len(sentence.words[wi].letters))), True))
 
     log_probs = _emissions(samples_16k)
     frame_tok = _ctc_viterbi(log_probs, tokens, blank)
@@ -147,8 +157,8 @@ def align(samples_16k: np.ndarray, sentence: Sentence) -> Alignment:
             last[k] = f
 
     n_frames = len(frame_tok)
-    segments = []
-    for wi, vowel_toks, word_toks in targets:
+    segments, reduced = [], []
+    for wi, vowel_toks, word_toks, is_extra in targets:
         start_f = onset[vowel_toks[0]]
         # CTC tends to fire a vowel letter partway into the vowel. If a consonant of the same
         # word precedes it, start right after that consonant's last frame instead (calibrated on
@@ -162,5 +172,6 @@ def align(samples_16k: np.ndarray, sentence: Sentence) -> Alignment:
         end = min(max(end_f, start_f + 1) * FRAME_SEC, start + MAX_VOWEL_SEC)
         frames = [f for f in range(n_frames) if frame_tok[f] in word_toks]
         conf = float(np.mean([log_probs[f, tokens[frame_tok[f]]] for f in frames])) if frames else -99.0
-        segments.append(VowelSegment(wi, sentence.words[wi].display.strip(".,!?;:\"()"), start, end, conf))
-    return Alignment(segments, _speech_sec(frame_tok))
+        (reduced if is_extra else segments).append(
+            VowelSegment(wi, sentence.words[wi].display.strip(".,!?;:\"()"), start, end, conf))
+    return Alignment(segments, _speech_sec(frame_tok), reduced)

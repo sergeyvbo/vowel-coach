@@ -168,3 +168,9 @@ button:disabled { opacity: .5; cursor: wait; }
 #chart .contrast-line.green, #chart .contrast-pt.green { stroke: var(--fg); } #chart text.contrast-label.green { fill: var(--fg); }
 #chart .contrast-line.yellow, #chart .contrast-pt.yellow { stroke: #b48c00; } #chart text.contrast-label.yellow { fill: #b48c00; }
 #chart .contrast-line.red, #chart .contrast-pt.red { stroke: var(--red); } #chart text.contrast-label.red { fill: var(--red); }
+
+/* unstressed vowels in the sentence (app/reduction.py) */
+#sentence .reduced { text-decoration: underline dotted var(--muted); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+#sentence .reduced.green { text-decoration-color: var(--green); }
+#sentence .reduced.yellow { text-decoration-color: var(--yellow); }
+#sentence .reduced.red { text-decoration-color: var(--red); }

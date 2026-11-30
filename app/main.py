@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import parselmouth
 
-from . import aligner, audio, contrast, formants, players, scoring, settings
+from . import aligner, audio, contrast, formants, players, reduction, scoring, settings
 from .sentences import get_sentence, pick_sentence
 from .vowels import MAX_FORMANT_HZ, PLAUSIBLE_HZ, get_target, get_targets, plausible
 
@@ -122,7 +122,7 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
     length check). Raises ValueError if the sentence can't be aligned."""
     level = settings.strictness()  # read once: a switch mid-analysis must not mix two levels
     target = get_target(sent.vowel, voice, level)
-    alignment = aligner.align(audio.to_16k(sound), sent)
+    alignment = aligner.align(audio.to_16k(sound), sent, sent.reduced)
     segments = alignment.segments
 
     # speaking rate: time per syllable outside the scored vowels (so a sentence full of long
@@ -186,6 +186,10 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
     total = round((1 - scoring.LENGTH_WEIGHT) * quality + scoring.LENGTH_WEIGHT * length["score"]
                   if length and "score" in length else quality)
 
+    red = reduction.check(sound, alignment, sent, voice)
+    if red and red["scored"]:
+        total = round((1 - reduction.REDUCTION_WEIGHT) * total + reduction.REDUCTION_WEIGHT * red["score"])
+
     summary = {}
     for key in ("glide", "rhotic"):
         checks = [p[key] for p in points if key in p]
@@ -196,7 +200,7 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
                             "hint": min(checks, key=lambda c: c["score"])["hint"]}
     return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total, "strictness": level,
             "position_score": round(sum(p["position_score"] for p in points) / len(segments)) if segments else 0,
-            "length": length, **summary,
+            "length": length, **summary, "reduction": red,
             "points": points, "missing": missing, "target": target.to_dict(), "lengths": lengths}
 
 
