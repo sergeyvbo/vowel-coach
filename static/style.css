@@ -127,3 +127,8 @@ button:disabled { opacity: .5; cursor: wait; }
 #chart .glide.user.hl { opacity: 1; }
 #sentence mark.hl { box-shadow: 0 0 0 2px var(--fg); }
 #words li.hl { background: rgba(0, 0, 0, .05); border-radius: 6px; }
+
+/* Listen speed slider */
+.speed { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .85rem; color: var(--muted); }
+.speed input { width: 140px; accent-color: var(--accent); }
+.speed output { font-variant-numeric: tabular-nums; min-width: 3.2em; color: var(--fg); }

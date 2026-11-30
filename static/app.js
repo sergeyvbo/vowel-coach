@@ -316,6 +316,16 @@ const colorOf = (score) => (score >= 67 ? "green" : score >= 33 ? "yellow" : "re
 // ---------- model reading (pre-generated, see scripts/make_audio.py) ----------
 
 const modelAudio = new Audio();
+modelAudio.preservesPitch = true; // slowing down must not lower the voice (and its formants)
+const SPEED_KEY = "vowelCoach.listenSpeed";
+
+function setSpeed(v) {
+  const speed = Math.min(1, Math.max(0.5, Number(v) || 1));
+  $("speed").value = speed;
+  $("speed-out").textContent = `${speed.toFixed(2)}×`;
+  modelAudio.defaultPlaybackRate = modelAudio.playbackRate = speed;
+  localStorage.setItem(SPEED_KEY, speed);
+}
 modelAudio.addEventListener("ended", () => { $("play").textContent = "▶ Listen"; });
 modelAudio.addEventListener("pause", () => { $("play").textContent = "▶ Listen"; });
 
@@ -326,6 +336,7 @@ function togglePlay() {
   const src = `audio/${group}/${state.sentence.id}.flac`;
   if (!modelAudio.src.endsWith(src)) modelAudio.src = src;
   modelAudio.currentTime = 0;
+  modelAudio.playbackRate = Number($("speed").value);
   modelAudio.play().then(() => { $("play").textContent = "■ Stop"; })
     .catch(() => { $("status").textContent = "No model reading for this sentence yet."; });
   showReading();
@@ -450,6 +461,15 @@ $("retry").addEventListener("click", () => {
 });
 $("new-sentence").addEventListener("click", newSentence);
 $("play").addEventListener("click", togglePlay);
+$("speed").addEventListener("input", (e) => setSpeed(e.target.value));
+setSpeed(localStorage.getItem(SPEED_KEY) ?? 1);
+// forget the earlier attempts' dots/arrows for this vowel (and the model reading's); scores stay
+$("clear-dots").addEventListener("click", () => {
+  if (state.player && state.selected) delete state.history[state.player.id]?.[state.selected.id];
+  clearReading();
+  hideTip();
+  drawChart();
+});
 
 // ---------- players ----------
 
