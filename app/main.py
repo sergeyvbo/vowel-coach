@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import parselmouth
@@ -183,8 +184,9 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
         sent = get_sentence(sentence_id)
     except KeyError:
         raise HTTPException(404, "Unknown sentence")
+    wav = await audio_file.read()
     try:
-        sound = audio.load_wav(await audio_file.read())
+        sound = audio.load_wav(wav)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, f"Could not read audio: {e}")
     if sound.duration < 0.5:
@@ -193,9 +195,25 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
         r = score_take(sound, sent, player.voice, player.lengths)
     except ValueError as e:
         raise HTTPException(422, str(e))
-    stats, new_best = players.record_score(player.id, sent.vowel, r["score"], r.pop("lengths"))
+    stats, new_best, new_sentence_best = players.record_score(
+        player.id, sent.vowel, r["score"], r.pop("lengths"), sent.id, wav)
     return {**r, "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
-            "new_best": new_best}
+            "new_best": new_best, "new_sentence_best": new_sentence_best,
+            "sentence_best": players.get_player(player.id).sentence_best.get(sent.id)}
+
+
+@app.get("/api/players/{player_id}/recordings/{sentence_id}")
+def best_recording(player_id: str, sentence_id: str):
+    """The player's best-scoring recording of this sentence (the ▶ My best button)."""
+    try:
+        players.get_player(player_id)
+        get_sentence(sentence_id)  # known ids only: nothing else can reach the file system
+    except KeyError:
+        raise HTTPException(404, "Unknown player or sentence")
+    path = players.recording_path(player_id, sentence_id)
+    if not path.exists():
+        raise HTTPException(404, "No recording yet")
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/reading")

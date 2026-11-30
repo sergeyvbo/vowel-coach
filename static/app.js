@@ -245,6 +245,7 @@ async function newSentence() {
 function renderSentence() {
   const box = $("sentence");
   box.replaceChildren();
+  updateBestButton();
   if (!state.sentence) return;
   const byIdx = new Map();
   if (state.result) {
@@ -267,9 +268,11 @@ function renderResult() {
   const r = state.result;
   $("score").textContent = r.score;
   $("best").textContent = r.new_best
-    ? `New personal best for ${state.player.name}!`
-    : `${state.player.name}'s best: ${r.best} · ${r.attempts} attempt${r.attempts === 1 ? "" : "s"}`;
-  $("best").classList.toggle("new-best", r.new_best);
+    ? `New personal best for ${state.player.name}! Recording saved (▶ My best).`
+    : r.new_sentence_best
+      ? `Your best take of this sentence so far — saved (▶ My best). Best for /${state.selected.ipa}/: ${r.best}`
+      : `${state.player.name}'s best: ${r.best} · ${r.attempts} attempt${r.attempts === 1 ? "" : "s"}`;
+  $("best").classList.toggle("new-best", r.new_best || r.new_sentence_best);
   renderChecks(r);
   const list = $("words");
   list.replaceChildren();
@@ -324,6 +327,7 @@ function setSpeed(v) {
   $("speed").value = speed;
   $("speed-out").textContent = `${speed.toFixed(2)}×`;
   modelAudio.defaultPlaybackRate = modelAudio.playbackRate = speed;
+  if (typeof bestAudio !== "undefined") bestAudio.defaultPlaybackRate = bestAudio.playbackRate = speed;
   localStorage.setItem(SPEED_KEY, speed);
 }
 modelAudio.addEventListener("ended", () => { $("play").textContent = "▶ Listen"; });
@@ -331,6 +335,7 @@ modelAudio.addEventListener("pause", () => { $("play").textContent = "▶ Listen
 
 function togglePlay() {
   if (!modelAudio.paused) { modelAudio.pause(); return; }
+  if (!bestAudio.paused) bestAudio.pause();
   // no child voice: kids hear the female reading
   const group = voice() === "man" ? "man" : "woman";
   const src = `audio/${group}/${state.sentence.id}.flac`;
@@ -367,7 +372,43 @@ function clearReading() {
   $("reading").hidden = true;
 }
 
-function stopPlayback() { if (!modelAudio.paused) modelAudio.pause(); }
+function stopPlayback() {
+  if (!modelAudio.paused) modelAudio.pause();
+  if (!bestAudio.paused) bestAudio.pause();
+}
+
+// ---------- the player's best recording of this sentence (kept on the server) ----------
+
+const bestAudio = new Audio();
+bestAudio.preservesPitch = true;
+const bestLabel = () => {
+  const b = state.player?.sentence_best?.[state.sentence?.id];
+  return b ? `▶ My best (${b.score})` : "▶ My best";
+};
+bestAudio.addEventListener("ended", () => { $("play-best").textContent = bestLabel(); });
+bestAudio.addEventListener("pause", () => { $("play-best").textContent = bestLabel(); });
+
+function updateBestButton() {
+  const b = state.player?.sentence_best?.[state.sentence?.id];
+  $("play-best").disabled = !b;
+  $("play-best").title = b ? "Hear your best-scoring recording of this sentence"
+    : "Your best recording of this sentence will be kept here";
+  if (bestAudio.paused) $("play-best").textContent = bestLabel();
+}
+
+function toggleBest() {
+  if (!bestAudio.paused) { bestAudio.pause(); return; }
+  const b = state.player?.sentence_best?.[state.sentence?.id];
+  if (!b) return;
+  if (!modelAudio.paused) modelAudio.pause();
+  // ?v=: a new best replaces the file under the same URL
+  const src = `/api/players/${state.player.id}/recordings/${state.sentence.id}?v=${encodeURIComponent(b.at)}`;
+  if (!bestAudio.src.endsWith(src)) bestAudio.src = src;
+  bestAudio.currentTime = 0;
+  bestAudio.playbackRate = Number($("speed").value);
+  bestAudio.play().then(() => { $("play-best").textContent = "■ Stop"; })
+    .catch(() => { $("status").textContent = "Couldn't play your recording."; });
+}
 
 // ---------- recording (raw PCM -> WAV, no codecs) ----------
 
@@ -436,6 +477,7 @@ async function analyze(wav) {
     state.result = body;
     const p = state.players.find((x) => x.id === body.player_id);
     if (p) p.stats[body.vowel] = { ...(p.stats[body.vowel] || {}), best: body.best, attempts: body.attempts };
+    if (p && body.sentence_best) (p.sentence_best ||= {})[body.sentence_id] = body.sentence_best;
     const hist = ((state.history[body.player_id] ||= {})[body.vowel] ||= []);
     hist.unshift(body);
     hist.length = Math.min(hist.length, FADE_ATTEMPTS + 1);
@@ -461,6 +503,7 @@ $("retry").addEventListener("click", () => {
 });
 $("new-sentence").addEventListener("click", newSentence);
 $("play").addEventListener("click", togglePlay);
+$("play-best").addEventListener("click", toggleBest);
 $("speed").addEventListener("input", (e) => setSpeed(e.target.value));
 setSpeed(localStorage.getItem(SPEED_KEY) ?? 1);
 // forget the earlier attempts' dots/arrows for this vowel (and the model reading's); scores stay

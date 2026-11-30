@@ -27,6 +27,9 @@ Players list. The profile picks the reference targets: adult men, adult women, o
 (Hillenbrand pools boys and girls aged 10–12), plus the matching Praat formant ceiling. Each player's
 best score and attempt count per vowel are stored in `data/players.json` (override the path with the
 `VOWEL_COACH_DATA` env var). The list shows everyone's best for the selected vowel, with 👑 for the leader.
+Each player's best-scoring recording of every sentence is kept in `data/recordings/<player id>/<sentence id>.wav`
+(▶ My best plays it); a better attempt replaces it, an equal or worse one doesn't. Deleting a player deletes
+their recordings.
 
 ## Run
 

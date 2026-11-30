@@ -1,7 +1,9 @@
-"""Player profiles and per-vowel high scores, persisted to data/players.json."""
+"""Player profiles and per-vowel high scores, persisted to data/players.json, plus each player's
+best recording of every sentence in data/recordings/<player id>/<sentence id>.wav."""
 
 import json
 import os
+import shutil
 import threading
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -15,6 +17,7 @@ DATA_FILE = Path(os.environ.get("VOWEL_COACH_DATA",
 SEXES = ("male", "female")
 AGES = ("adult", "kid")
 MAX_NAME = 30
+RECORDINGS_DIR = DATA_FILE.parent / "recordings"
 LENGTH_HISTORY = 30  # per vowel: last N word lengths (log, rate-normalized) -- the player's length baseline
 
 _lock = threading.Lock()
@@ -36,6 +39,8 @@ class Player:
     created: str
     stats: dict[str, VowelStats] = field(default_factory=dict)
     lengths: dict[str, list[float]] = field(default_factory=dict)
+    # sentence id -> {"score", "at"}: best attempt at that exact sentence (its recording is kept)
+    sentence_best: dict[str, dict] = field(default_factory=dict)
 
     @property
     def voice(self) -> str:
@@ -122,11 +127,14 @@ def delete_player(player_id: str) -> None:
         if len(remaining) == len(players):
             raise KeyError(player_id)
         _save(remaining)
+    shutil.rmtree(RECORDINGS_DIR / player_id, ignore_errors=True)
 
 
-def record_score(player_id: str, vowel: str, score: int,
-                 lengths: list[float] | None = None) -> tuple[VowelStats, bool]:
-    """Count the attempt and remember its word lengths; returns (stats, is_new_best)."""
+def record_score(player_id: str, vowel: str, score: int, lengths: list[float] | None = None,
+                 sentence_id: str | None = None, wav: bytes | None = None) -> tuple[VowelStats, bool, bool]:
+    """Count the attempt and remember its word lengths. If it beats the player's best score on this
+    sentence, its recording replaces the previous best one. Returns (vowel stats, new vowel best,
+    new sentence best)."""
     with _lock:
         players = _load()
         player = next((p for p in players if p.id == player_id), None)
@@ -141,8 +149,27 @@ def record_score(player_id: str, vowel: str, score: int,
             hist = player.lengths.setdefault(vowel, [])
             hist.extend(round(x, 4) for x in lengths)
             del hist[:-LENGTH_HISTORY]
+        new_sentence_best = False
+        if sentence_id and wav:
+            prev = player.sentence_best.get(sentence_id)
+            if prev is None or score > prev["score"]:
+                _write_recording(player_id, sentence_id, wav)  # overwrites (= deletes) the old best
+                player.sentence_best[sentence_id] = {"score": score, "at": _now()}
+                new_sentence_best = True
         _save(players)
-        return st, new_best
+        return st, new_best, new_sentence_best
+
+
+def recording_path(player_id: str, sentence_id: str) -> Path:
+    return RECORDINGS_DIR / player_id / f"{sentence_id}.wav"
+
+
+def _write_recording(player_id: str, sentence_id: str, wav: bytes) -> None:
+    path = recording_path(player_id, sentence_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(wav)
+    os.replace(tmp, path)  # atomic: the old best stays intact until the new one is complete
 
 
 def merge_players(incoming: list[dict]) -> int:
