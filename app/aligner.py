@@ -92,7 +92,7 @@ def _ctc_viterbi(log_probs: np.ndarray, tokens: list[int], blank: int) -> np.nda
     states = np.empty(T, dtype=np.int64)
     for t in range(T - 1, -1, -1):
         states[t] = s
-        s -= back[t, s]
+        s -= int(back[t, s])  # int(): an int8 result would overflow past 127 states (~63 characters)
     return np.where(states % 2 == 1, (states - 1) // 2, -1)
 
 

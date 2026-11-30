@@ -24,7 +24,8 @@ r-colour; no length check, which needs the reader's other vowels). Not counted i
 
 **Players.** Each family member adds a profile (name, sex, adult/kid) and selects themselves in the
 Players list. The profile picks the reference targets: adult men, adult women, or children
-(Hillenbrand pools boys and girls aged 10–12), plus the matching Praat formant ceiling. Each player's
+(boys and girls aged 10–12 pooled), plus the matching Praat formant ceiling. The targets describe
+natives *reading sentences* (see Calibration). Each player's
 best score and attempt count per vowel are stored in `data/players.json` (override the path with the
 `VOWEL_COACH_DATA` env var). The list shows everyone's best for the selected vowel, with 👑 for the leader.
 Each player's best-scoring recording of every sentence is kept in `data/recordings/<player id>/<sentence id>.wav`
@@ -69,12 +70,14 @@ Analyze a file without the UI:
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m unittest            # 54 tests, a few seconds (pytest works too, if installed)
+.venv\Scripts\python -m unittest            # 62 tests, a few seconds (pytest works too, if installed)
 $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that load wav2vec2
 ```
 
 - `test_formants`: synthetic vowels with known formants (`tests/synth.py`) -- measurement accuracy,
   glide direction, glide ends kept out of a quiet neighbouring sound, nucleus detection.
+- `test_aligner`: the CTC Viterbi alignment, including sentences over 63 characters.
+- `test_calibrate_sentences`: which corpus words count as targets, speaker-balanced fitting.
 - `test_scoring`, `test_sentences`: targets, plausibility limits, z / score / colour / hints, glide,
   r-colour and length checks; the sentence bank, spelling rules (voiced/voiceless, syllables).
 - `test_players`, `test_api`: profiles, best scores, best recordings (replaced only by a higher
@@ -101,8 +104,10 @@ browser mic ──raw PCM──▶ WAV ──▶ POST /api/analyze
 | File | Purpose |
 |---|---|
 | `app/vowels.py` | Reference groups (man / woman / child), Praat formant ceilings |
-| `app/h95_targets.json` | Native targets: mean, SD, F1–F2 correlation per vowel and group (generated) |
-| `scripts/calibrate.py` | Calibration against the Hillenbrand recordings (see below) |
+| `app/sentence_targets.json` | Native targets (default): mean, SD, F1–F2 correlation, length, glide, F3 per vowel and group (generated) |
+| `app/h95_targets.json` | Isolated-word targets from the Hillenbrand recordings (generated; `VOWEL_COACH_TARGETS=h95` uses them) |
+| `scripts/calibrate_sentences.py` | Sentence-level calibration on LibriSpeech + CMU ARCTIC (see below) |
+| `scripts/calibrate.py` | Measurement / aligner calibration against the Hillenbrand recordings (see below) |
 | `app/players.py` | Player profiles, per-vowel high scores, recent vowel lengths (JSON file, atomic writes) |
 | `app/sentences.py` | Sentence bank; mark vowel letters with `[ ]`, e.g. `P[a]t's c[a]t` |
 | `app/scoring.py` | All thresholds (ellipse size, color cut-offs, score curve) |
@@ -113,7 +118,49 @@ Browser audio processing (echo cancellation, noise suppression, AGC) is disabled
 
 ## Calibration
 
-Everything is calibrated on the original recordings of Hillenbrand, Getty, Clark & Wheeler (1995):
+### Sentence-level targets (default)
+
+Players read sentences, and vowels in connected speech are more central than in careful isolated
+words: against the isolated-word targets below, native readers averaged only ~44 per word. So the
+targets' **averages** come from natives reading connected text, measured by the app's own pipeline
+(alignment → formants → length / glide / F3, exactly as a player's attempt):
+
+- [LibriSpeech](https://www.openslr.org/12) dev-clean + test-clean (CC BY 4.0): 80 audiobook readers.
+  Accent isn't labelled, so speakers who don't r-colour /ɝ/ (F3 of /ɝ/ ÷ F3 of their other vowels
+  above 0.85) are dropped: 4 clear outliers at 0.87–1.04, the rest 0.55–0.81.
+- [CMU ARCTIC](http://festvox.org/cmu_arctic/) bdl, rms, slt, clb (free, attribution): four known US
+  speakers, 1,132 sentences each. They score 0.61–0.67, inside the kept range, which supports the screen.
+- [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) (BSD) picks the target words:
+  stressed one-syllable content words whose vowel letters are unambiguous, in contexts like the
+  practice sentences' (no vowel before /r/ except /ɝ/, no /æ/ before nasals, no /u/ after t/d/s/n/l...).
+
+```powershell
+# data\corpora: LibriSpeech\{dev,test}-clean + SPEAKERS.TXT, arctic\cmu_us_*_arctic, cmudict.dict
+.venv\Scripts\python -m scripts.calibrate_sentences measure   # 9,850 utterances -> 19,147 vowels, ~10 min
+.venv\Scripts\python -m scripts.calibrate_sentences stats     # -> app\sentence_targets.json + report
+```
+
+The **spread** (ellipse size) is a choice: in connected speech neighbouring vowels overlap, so targets
+wide enough for every native word also let many vowel substitutions through. Measured on held-out
+readers (LibriSpeech test-clean; targets fitted without them), mean position score per word:
+
+| Targets | Natives | green | Substitutions (/ɪ/ for /i/, /ɛ/ for /æ/ …) | green |
+|---|---|---|---|---|
+| Isolated words (Hillenbrand) | 44 | 32 % | 21 | 13 % |
+| Sentence averages, full native spread | 86 | 85 % | 56 | 41 % |
+| **Sentence averages, 1.5 × Hillenbrand spread (used)** | **73** | **67 %** | **36** | **23 %** |
+| Sentence averages, spread between speakers | 64 | 55 % | 27 | 15 % |
+
+`SPREAD` in `scripts/calibrate_sentences.py` sets it. Glides and the /ɝ/ F3 also come from the
+sentences (the /eɪ/ glide is ~2× the isolated-word one); length ratios too, with Hillenbrand's
+hand-marked spread (the length check adds its own measurement allowance). There is no free child
+corpus, so children are the Hillenbrand children × the adults' isolated-word → sentence ratios.
+Largest shifts (men): /æ/ F1 616 → 710, F2 1854 → 1569; /oʊ/ F2 887 → 1029; /i/ F2 2311 → 2228.
+`$env:VOWEL_COACH_TARGETS="h95"` switches back to the isolated-word targets.
+
+### Measurement and isolated-word targets (Hillenbrand)
+
+The measurement itself is calibrated on the original recordings of Hillenbrand, Getty, Clark & Wheeler (1995):
 1,668 "h_d" words from 45 men, 48 women and 46 children aged 10–12, with hand-checked formants and
 vowel boundaries ([GitHub mirror](https://github.com/santiagobarreda/hillenbrand_et_al_1995), MIT).
 
@@ -139,8 +186,8 @@ Results (Nov 2026):
 | Glide (/eɪ/, /oʊ/) | native adults: 81–87 % green, ~5 % red (green ≥ 50 % of the average native glide — ~85th percentile); kids 15 % red → not scored |
 | R-colouring (/ɝ/) | natives 93–98 % green; a non-rhotic vowel (F3 ≈ 2500 Hz for men) is z ≈ 8, red |
 
-Caveat: the recordings are isolated words read carefully; vowels in running sentences are shorter and
-less extreme, so natives reading the practice sentences will likely score somewhat lower. The length
+The rows above describe the isolated-word targets (the "native speakers" are Hillenbrand's, reading
+h_d words); for sentences see the table in the previous section. The length
 check's allowances for sentence context and speaking-rate normalization (`CONTEXT_LOG_DUR_SD`,
 `BASELINE_LOG_DUR_SD` in `app/scoring.py`) are estimates, not calibrated; as set, swapping a lax vowel
 for a tense one (/ɪ/ at 1.15×) scores yellow (~50), and an /ɪ/ at 1.05× still passes.
@@ -177,26 +224,27 @@ Results (Nov 2026), mean ▶ Listen score over the 72 sentences:
 | Kokoro, best of 160 blends | 69 | 72 |
 | Chatterbox, best of 20 | 81 | 77 |
 | Best of both (+ transcript check) | 83 | 81 |
-| **Shipped: + 120 Chatterbox takes for the 54 readings below 80** | **86** | **85** |
+| + 120 Chatterbox takes for the 54 readings below 80 | 86 | 85 |
+| **Shipped, scored against the sentence-level targets** | **91** | **92** |
 
-Per vowel (man / woman): /ʌ/ 93/94, /ɝ/ 93/91, /eɪ/ 89/90, /ɑ/ 91/86, /oʊ/ 88/84, /u/ 88/81, /ɔ/ 89/94,
-/i/ 87/91, /ɛ/ 84/86, /æ/ 74/73, /ɪ/ 79/75, /ʊ/ 71/76. Gains flatten with more takes (+2 per doubling).
+All rows but the last were scored (and selected) against the isolated-word targets. Per vowel against
+the sentence targets (man / woman): /ʌ/ 97/99, /ɝ/ 98/91, /ɛ/ 95/95, /i/ 94/88, /oʊ/ 93/93, /ɪ/ 92/89,
+/u/ 91/92, /ɑ/ 89/92, /ɔ/ 89/99, /æ/ 85/90, /eɪ/ 85/92, /ʊ/ 83/86; 11 readings below 80 (were 29).
+Gains flatten with more takes (+2 per doubling).
 The extra takes for weak readings (`chatterbox_takes --takes 120 --below 80 --refs "{kokoro}" "cbbest_{group}"`,
 ~1.5 h on an RTX 5070 Ti) lifted 25 of 54 above 80; `cbbest_<group>` (a reference stitched from the
-best Chatterbox takes so far) won 19 of the 45 that improved. The 29 still below 80 (mostly /æ ɪ ʊ/,
-e.g. uh-2 at 50/54) top out there across all 120 takes: the sentence context, not the luck of the draw.
+best Chatterbox takes so far) won 19 of the 45 that improved. The 29 that stayed below 80 (mostly
+/æ ɪ ʊ/) were mostly an artefact of the isolated-word targets: against the sentence targets only 11 are.
 
-Why a natural voice needs this: compared with the isolated-word targets, connected speech is centralized
-(front vowels' F2 too low, /ɑ ɔ/ F1 too low) and /oʊ uː/ are fronted, as in much present-day American
-speech. Real native readers will probably lose points the same way — see the calibration caveat above.
 The selection optimizes for this scorer, so a reading's score says it is a good *example*, not that the
 scorer is right.
 
 ## Known limitations / next steps
 
-- **Sentence-level targets.** Targets come from careful isolated words (1995, mostly Michigan); natural
-  sentences — even good American TTS, take for take — score ~40–60. Calibrating on native read sentences
-  (e.g. TIMIT) or loosening the thresholds for sentences would make scores fairer.
+- **Sentence targets: data.** 33 men and 38 women, mostly audiobook readers whose accent is only
+  screened for rhoticity (Canadian or other rhotic accents can be in); word contexts differ from the
+  practice sentences'. TIMIT (630 American speakers, hand-labelled; LDC licence) would be better.
+  Children have no sentence data of their own. The spread is a strictness choice (see Calibration).
 - **Speaker normalization.** Formants depend on vocal-tract size, so the male/female switch is crude.
   A per-player size factor estimated from F3/F4 (accent-robust, unlike Lobanov normalization on the
   player's own F1/F2, which would absorb accent errors) would tighten the targets.
@@ -209,7 +257,5 @@ scorer is right.
   huge; overshoot is not penalized. Connected-speech arrows are typically ~2x the native hVd glide.
 - **Length context** uses spelling to guess a following voiceless consonant and counts syllables from spelling.
 - **Cot–caught**: many GA speakers merge ɑ/ɔ; consider making ɔ optional.
-- Hillenbrand's speakers were mostly from Michigan, so æ sits fronter than ɛ in the reference —
-  that's real dialect data, not a bug.
-- Calibrated on careful isolated words, not on sentences read by natives; the app itself has only
-  been run end-to-end with Windows TTS voices, not yet with real microphone recordings.
+- The spreads (and the children's targets) still come from Hillenbrand's speakers, mostly from Michigan.
+- Validated on held-out native readers, but not yet against listeners' judgements of learners' speech.

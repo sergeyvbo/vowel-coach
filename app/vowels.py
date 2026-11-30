@@ -1,17 +1,27 @@
 """General American vowel reference targets.
 
-Means, SDs and F1-F2 correlations come from the Hillenbrand, Getty, Clark & Wheeler (1995)
-recordings ("Acoustic characteristics of American English vowels", JASA 97(5)): steady-state
-F1/F2 of 45 men, 48 women and 46 children aged 10-12 (boys and girls pooled), excluding tokens
-that listeners mostly heard as a different vowel. Regenerate h95_targets.json with
-`python -m scripts.calibrate stats`.
+Two sets, chosen with the environment variable VOWEL_COACH_TARGETS:
+
+- "sentence" (default): natives reading connected text -- LibriSpeech and CMU ARCTIC readers measured
+  by this app's own pipeline, the way a player's attempt is measured
+  (`python -m scripts.calibrate_sentences stats` -> sentence_targets.json). Children: Hillenbrand
+  children scaled by the adults' isolated-word -> sentence change.
+- "h95": careful isolated words, the Hillenbrand, Getty, Clark & Wheeler (1995) recordings ("Acoustic
+  characteristics of American English vowels", JASA 97(5)): steady-state F1/F2 of 45 men, 48 women
+  and 46 children aged 10-12 (boys and girls pooled), excluding tokens that listeners mostly heard
+  as a different vowel (`python -m scripts.calibrate stats` -> h95_targets.json).
 """
 
 import json
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-_DATA = json.loads((Path(__file__).with_name("h95_targets.json")).read_text(encoding="utf-8"))["targets"]
+TARGET_FILES = {"sentence": "sentence_targets.json", "h95": "h95_targets.json"}
+TARGET_SET = os.environ.get("VOWEL_COACH_TARGETS", "sentence")
+if not Path(__file__).with_name(TARGET_FILES.get(TARGET_SET, "")).exists():
+    TARGET_SET = "h95"
+_DATA = json.loads(Path(__file__).with_name(TARGET_FILES[TARGET_SET]).read_text(encoding="utf-8"))["targets"]
 
 # id -> (IPA, lexical-set keyword, example word)
 _LABELS = {
