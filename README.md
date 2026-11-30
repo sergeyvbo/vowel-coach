@@ -158,10 +158,15 @@ Results (Nov 2026), mean ▶ Listen score over the 72 sentences:
 | Earlier shipped version (best of 27 Kokoro voice/speed takes) | 59 | 62 |
 | Kokoro, best of 160 blends | 69 | 72 |
 | Chatterbox, best of 20 | 81 | 77 |
-| **Shipped: best of both (+ transcript check)** | **83** | **81** |
+| Best of both (+ transcript check) | 83 | 81 |
+| **Shipped: + 120 Chatterbox takes for the 54 readings below 80** | **86** | **85** |
 
-Per vowel (man / woman): /ʌ/ 93/93, /ɝ/ 91/91, /eɪ/ 89/88, /ɑ/ 88/80, /oʊ/ 86/82, /u/ 87/79, /ɔ/ 85/84,
-/i/ 84/85, /ɛ/ 78/81, /æ/ 73/68, /ɪ/ 73/67, /ʊ/ 70/73. Gains flatten with more takes (+2 per doubling).
+Per vowel (man / woman): /ʌ/ 93/94, /ɝ/ 93/91, /eɪ/ 89/90, /ɑ/ 91/86, /oʊ/ 88/84, /u/ 88/81, /ɔ/ 89/94,
+/i/ 87/91, /ɛ/ 84/86, /æ/ 74/73, /ɪ/ 79/75, /ʊ/ 71/76. Gains flatten with more takes (+2 per doubling).
+The extra takes for weak readings (`chatterbox_takes --takes 120 --below 80 --refs "{kokoro}" "cbbest_{group}"`,
+~1.5 h on an RTX 5070 Ti) lifted 25 of 54 above 80; `cbbest_<group>` (a reference stitched from the
+best Chatterbox takes so far) won 19 of the 45 that improved. The 29 still below 80 (mostly /æ ɪ ʊ/,
+e.g. uh-2 at 50/54) top out there across all 120 takes: the sentence context, not the luck of the draw.
 
 Why a natural voice needs this: compared with the isolated-word targets, connected speech is centralized
 (front vowels' F2 too low, /ɑ ɔ/ F1 too low) and /oʊ uː/ are fronted, as in much present-day American

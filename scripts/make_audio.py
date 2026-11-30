@@ -183,7 +183,12 @@ def _search_pool(dirs: list[str]) -> dict:
         for group, by_sid in scores.items():
             for sid, takes in by_sid.items():
                 lines = (root / group / sid / "takes.jsonl").read_text(encoding="utf-8").splitlines()
-                prms = {json.loads(x)["n"]: json.loads(x) for x in lines}
+                prms = {}
+                for x in lines:  # parallel runs append to the same file: skip a garbled line
+                    try:
+                        prms[json.loads(x)["n"]] = json.loads(x)
+                    except (ValueError, KeyError):
+                        pass
                 for n, sc in takes.items():
                     if sc is not None:
                         prm = {**prms.get(int(n), {}), "source": name,
