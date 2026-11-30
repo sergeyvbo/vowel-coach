@@ -25,6 +25,7 @@ MAX_NAME = 30
 RECORDINGS_DIR = DATA_FILE.parent / "recordings"
 LENGTH_HISTORY = 30  # per vowel: last N word lengths (log, rate-normalized) -- the player's length baseline
 FORMANT_HISTORY = 30  # per vowel: last N words' [F1, F2] -- the player's vowel space (app/contrast.py)
+VOICING_HISTORY = 100  # last N target words before a voiced / voiceless consonant (app/voicing.py)
 
 _lock = threading.Lock()
 
@@ -54,6 +55,7 @@ class Player:
     lengths: dict[str, list[float]] = field(default_factory=dict)
     boards: dict[str, Board] = field(default_factory=dict)  # strictness level -> scores
     formants: dict[str, list[list[float]]] = field(default_factory=dict)  # vowel -> recent [F1, F2]
+    voicing: list[list] = field(default_factory=list)  # recent [vowel, "vd"/"vl", log length / rate]
 
     @property
     def voice(self) -> str:
@@ -86,7 +88,7 @@ def _load() -> list[Player]:
                             b.get("sentence_best", {}))
                   for lv, b in p.get("boards", {}).items()}
         players.append(Player(p["id"], p["name"], p["sex"], p["age"], p["created"], p.get("lengths", {}), boards,
-                              p.get("formants", {})))
+                              p.get("formants", {}), p.get("voicing", [])))
     return players
 
 
@@ -159,7 +161,8 @@ def delete_player(player_id: str) -> None:
 def record_score(player_id: str, vowel: str, score: int, lengths: list[float] | None = None,
                  sentence_id: str | None = None, wav: bytes | None = None,
                  strictness: str | None = None,
-                 formants: list[tuple[float, float]] | None = None) -> tuple[VowelStats, bool, bool]:
+                 formants: list[tuple[float, float]] | None = None,
+                 voicing: list[dict] | None = None) -> tuple[VowelStats, bool, bool]:
     """Count the attempt on the board of `strictness` (default: the current setting) and remember its
     word lengths. If it beats the player's best score on this sentence, its recording replaces the
     previous best one. Returns (vowel stats, new vowel best, new sentence best)."""
@@ -183,6 +186,9 @@ def record_score(player_id: str, vowel: str, score: int, lengths: list[float] | 
             fh = player.formants.setdefault(vowel, [])
             fh.extend([round(f1), round(f2)] for f1, f2 in formants)
             del fh[:-FORMANT_HISTORY]
+        if voicing:  # words before a voiced / voiceless consonant (app/voicing.py), any strictness
+            player.voicing.extend([vowel, i["coda"], round(i["log_len"], 4)] for i in voicing)
+            del player.voicing[:-VOICING_HISTORY]
         new_sentence_best = False
         if sentence_id and wav:
             prev = board.sentence_best.get(sentence_id)

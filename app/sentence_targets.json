@@ -1242,5 +1242,14 @@
       "z_full_score": 0.485,
       "z_zero_score": 1.736
     }
+  },
+  "voicing": {
+    "log_ratio": 0.3249,
+    "ratio": 1.384,
+    "speaker_sd": 0.1131,
+    "speakers": 50,
+    "min_words": 10,
+    "green": 0.529,
+    "yellow": 0.137
   }
 }

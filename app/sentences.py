@@ -137,6 +137,9 @@ class Sentence:
     words: list[Word]
     # unstressed vowels natives reduce to a short "uh": (word index, letter span) -- app/reduction.py
     reduced: list[tuple[int, tuple[int, int]]] = field(default_factory=list)
+    # target word index -> the consonant after its vowel: "vd" voiced (bag) / "vl" voiceless (back);
+    # other target words (open syllable, nasal, l...) are absent -- app/voicing.py
+    codas: dict[int, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         red = {wi for wi, _ in self.reduced}
@@ -144,7 +147,8 @@ class Sentence:
             "id": self.id,
             "vowel": self.vowel,
             "text": self.text,
-            "words": [{"text": w.display, "target": w.vowel_span is not None, "reduced": i in red}
+            "words": [{"text": w.display, "target": w.vowel_span is not None, "reduced": i in red,
+                       "coda": self.codas.get(i)}
                       for i, w in enumerate(self.words)],
         }
 
@@ -186,6 +190,12 @@ if _REDUCED_FILE.exists():
     for _sid, _spans in json.loads(_REDUCED_FILE.read_text(encoding="utf-8"))["reduced"].items():
         if _sid in _BANK:
             _BANK[_sid].reduced = [(wi, (a, b)) for wi, a, b in _spans]
+# generated from the CMU Pronouncing Dictionary: scripts/calibrate_sentences.py mark-codas
+_CODA_FILE = Path(__file__).with_name("word_codas.json")
+if _CODA_FILE.exists():
+    for _sid, _c in json.loads(_CODA_FILE.read_text(encoding="utf-8"))["codas"].items():
+        if _sid in _BANK:
+            _BANK[_sid].codas = {int(wi): c for wi, c in _c.items()}
 
 
 def get_sentence(sentence_id: str) -> Sentence:

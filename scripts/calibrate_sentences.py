@@ -39,6 +39,7 @@ TOKENS = CORPORA / "tokens.jsonl"
 OUT_JSON = ROOT / "app" / "sentence_targets.json"
 H95_JSON = ROOT / "app" / "h95_targets.json"
 REDUCED_JSON = ROOT / "app" / "reduced_vowels.json"
+CODAS_JSON = ROOT / "app" / "word_codas.json"
 
 ARPA = {"IY": "i", "IH": "ih", "EY": "ey", "EH": "eh", "AE": "ae", "AA": "aa", "AO": "ao",
         "OW": "ow", "UH": "uh", "UW": "uw", "AH": "ah", "ER": "er"}
@@ -132,6 +133,27 @@ def target_vowel(word: str, cmu: dict) -> tuple[str, tuple[int, int]] | None:
     vowel = found.pop()
     span = vowel_span(word, vowel)
     return (vowel, span) if span else None
+
+
+# ---------- the consonant after the vowel (app/voicing.py) ----------
+
+VOICED_CODA = {"B", "D", "G", "V", "DH", "Z", "ZH", "JH"}
+VOICELESS_CODA = {"P", "T", "K", "F", "TH", "S", "SH", "CH"}
+
+
+def coda_class(word: str, cmu: dict) -> str | None:
+    """Is the stressed vowel of a one-vowel word followed by a voiced obstruent ("vd": bag, bed, has) or a
+    voiceless one ("vl": back, bet, hiss)? None for anything else (open syllable, nasal, l, r, more vowels)
+    or if the pronunciations disagree."""
+    core = word[:-2] if word.endswith("'S") else word
+    found = set()
+    for ph in cmu.get(core, []):
+        idx = [i for i, x in enumerate(ph) if x[:-1] in ARPA_VOWELS]
+        if len(idx) != 1:
+            return None
+        nxt = ph[idx[0] + 1] if idx[0] + 1 < len(ph) else None
+        found.add("vd" if nxt in VOICED_CODA else "vl" if nxt in VOICELESS_CODA else None)
+    return found.pop() if len(found) == 1 else None
 
 
 # ---------- unstressed (reduced) vowels (app/reduction.py) ----------
@@ -295,6 +317,10 @@ def _measure(utt: dict) -> list[dict]:
                     "glide": glide, "conf": round(seg.confidence, 2),
                     "log_len": (round(scoring.word_log_length(dur, rate, word.voiceless_after), 4)
                                 if seg.word_index != last and rate > 0.02 and dur > 0 else None),
+                    # app/voicing.py: rate-normalized length without the voiceless correction, + the coda
+                    "log_len_raw": (round(math.log(dur / rate), 4)
+                                    if seg.word_index != last and rate > 0.02 and dur > 0 else None),
+                    "coda": coda_class(word.letters, _cmu),
                     "raw_dur": round(seg.end - seg.start, 3)})
     # unstressed vowels: length relative to the sentence's stressed target vowels (aligner intervals,
     # both), and quality -- as app/reduction.py measures a player
@@ -653,6 +679,78 @@ def reduction_report(red: list[dict], stressed: list[dict], norms: dict, scale: 
               f"red {100 * np.mean(sc < 33):4.0f}%")
 
 
+# ---------- vowel length before voiced / voiceless consonants (app/voicing.py) ----------
+
+VOICING_WORDS = 10  # the meter starts at this many words of each kind: calibrate at that size (fewer: a
+# reader with no length difference still comes out green 16-29 % of the time; at 10, 7 %)
+
+
+def _voicing_cells(toks: list[dict]) -> dict:
+    """speaker -> vowel -> {"vd": [...], "vl": [...]}: rate-normalized log lengths of non-final words."""
+    out = defaultdict(lambda: defaultdict(lambda: {"vd": [], "vl": []}))
+    for t in toks:
+        if t.get("coda") in ("vd", "vl") and t.get("log_len_raw") is not None:
+            out[t["speaker"]][t["vowel"]][t["coda"]].append(t["log_len_raw"])
+    return out
+
+
+def _voicing_draw(cells: dict, rng, k: int, mode: str = "native", d0: float = 0.0) -> float | None:
+    """A player-like history of one speaker: k (voiced, voiceless) word pairs, each pair from one vowel (a
+    player practises a vowel's sentences together). mode "none": both words drawn from the vowel's pooled
+    words = a reader with no length difference; "half": the voiced words shortened by d0/2."""
+    from app.voicing import effect
+    both = [(v, c) for v, c in cells.items() if c["vd"] and c["vl"]]
+    if not both:
+        return None
+    items = []
+    for _ in range(k):
+        v, c = both[rng.integers(len(both))]
+        if mode == "none":
+            pool = c["vd"] + c["vl"]
+            a, b = pool[rng.integers(len(pool))], pool[rng.integers(len(pool))]
+        else:
+            a, b = c["vd"][rng.integers(len(c["vd"]))], c["vl"][rng.integers(len(c["vl"]))]
+            if mode == "half":
+                a -= d0 / 2
+        items += [(v, "vd", a), (v, "vl", b)]
+    e = effect(items)
+    return e[0] if e else None
+
+
+def voicing_norms(toks: list[dict], draws: int = 200, seed: int = 0) -> dict:
+    """Natives' voiced/voiceless length ratio (median speaker, all their words) and the meter's
+    thresholds: the share of it natives reach from VOICING_WORDS pairs (green = 15th percentile,
+    yellow = 5th)."""
+    from app.voicing import effect
+    cells = _voicing_cells(toks)
+    full = {}
+    for spk, cs in cells.items():
+        e = effect([(v, k, x) for v, c in cs.items() for k, xs in c.items() for x in xs])
+        if e and e[1] >= 2 * VOICING_WORDS and e[2] >= 2 * VOICING_WORDS:
+            full[spk] = e[0]
+    d0 = float(np.median(list(full.values())))
+    rng = np.random.default_rng(seed)
+    shares = [d / d0 for spk in full for _ in range(draws)
+              if (d := _voicing_draw(cells[spk], rng, VOICING_WORDS)) is not None]
+    return {"log_ratio": round(d0, 4), "ratio": round(math.exp(d0), 3),
+            "speaker_sd": round(float(np.std(list(full.values()))), 4), "speakers": len(full),
+            "min_words": VOICING_WORDS, "green": round(float(np.percentile(shares, 15)), 3),
+            "yellow": round(float(np.percentile(shares, 5)), 3)}
+
+
+def voicing_report(toks: list[dict], norms: dict, draws: int = 200, seed: int = 1) -> None:
+    """The meter on simulated players: native speakers, half the native difference, none."""
+    cells = _voicing_cells(toks)
+    rng = np.random.default_rng(seed)
+    d0 = norms["log_ratio"]
+    for k in (VOICING_WORDS, 2 * VOICING_WORDS):
+        for mode, name in (("native", "native readers"), ("half", "half the difference"), ("none", "no difference")):
+            sh = np.array([d / d0 for cs in cells.values() for _ in range(draws)
+                           if (d := _voicing_draw(cs, rng, k, mode, d0)) is not None])
+            print(f"  {k:2} pairs, {name:20} green {100 * np.mean(sh >= norms['green']):3.0f}%"
+                  f"  red {100 * np.mean(sh < norms['yellow']):3.0f}%   median share {np.median(sh):5.2f}")
+
+
 SUBSTITUTIONS = [("i", "ih"), ("ih", "i"), ("ih", "eh"), ("eh", "ae"), ("ae", "eh"), ("ae", "aa"), ("aa", "ah"),
                  ("ah", "aa"), ("ao", "ow"), ("uh", "uw"), ("uw", "uh"), ("ey", "eh"), ("eh", "ih"), ("ah", "uh")]
 
@@ -735,8 +833,19 @@ def cmd_stats(a):
         reduction_report(test_red, [t for t in test if "raw_dur" in t], norms_train, scale_train)
         reduction["scale"] = reduction_scale(red, [t for t in kept if "raw_dur" in t], reduction)
         print("  score curve:", reduction["scale"])
-    OUT_JSON.write_text(json.dumps({"meta": meta, "targets": out, "contrasts": contrasts, "reduction": reduction},
-                                   indent=2, ensure_ascii=False), encoding="utf-8")
+    voicing = {}
+    if any("coda" in t for t in kept):
+        adults = [t for t in kept if t["group"] in ("man", "woman")]
+        for g in ("man", "woman"):
+            n = voicing_norms([t for t in adults if t["group"] == g])
+            print(f"\nvoicing, {g}: ratio {n['ratio']} ({n['speakers']} speakers, speaker SD {n['speaker_sd']})")
+        n_train = voicing_norms([t for t in adults if t["corpus"] != "libri-test-clean"])
+        print("voicing meter, held-out (test-clean) speakers, thresholds fitted without them:", n_train)
+        voicing_report([t for t in adults if t["corpus"] == "libri-test-clean"], n_train)
+        voicing = voicing_norms(adults)
+        print("voicing (all adults, used for children too):", voicing)
+    OUT_JSON.write_text(json.dumps({"meta": meta, "targets": out, "contrasts": contrasts, "reduction": reduction,
+                                    "voicing": voicing}, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nwrote {OUT_JSON.relative_to(ROOT)}")
     print(f"{'':6}{'man: Hillenbrand -> sentences':>44}{'woman':>40}")
     for v in vowels:
@@ -767,6 +876,25 @@ def cmd_mark_reduced(a):
     print(f"wrote {REDUCED_JSON.relative_to(ROOT)}: {sum(map(len, out.values()))} vowels in {len(out)} sentences")
 
 
+def cmd_mark_codas(a):
+    """Write app/word_codas.json: for each practice sentence's target words, whether the vowel is followed
+    by a voiced ("vd") or voiceless ("vl") consonant (coda_class). Re-run after editing app/sentences.py."""
+    from app.sentences import SENTENCES, parse
+    cmu = load_cmudict()
+    out = {}
+    for v, items in SENTENCES.items():
+        for i, marked in enumerate(items, start=1):
+            sid = f"{v}-{i}"
+            words = parse(sid, v, marked).words
+            out[sid] = {str(wi): c for wi, w in enumerate(words) if w.vowel_span and (c := coda_class(w.letters, cmu))}
+    CODAS_JSON.write_text(json.dumps({"meta": "sentence id -> {target word index: 'vd' (voiced consonant after the "
+                                              "vowel) / 'vl' (voiceless)}; scripts/calibrate_sentences.py mark-codas",
+                                      "codas": out}, indent=1), encoding="utf-8")
+    both = sum(1 for c in out.values() if {"vd", "vl"} <= set(c.values()))
+    print(f"wrote {CODAS_JSON.relative_to(ROOT)}: {sum(map(len, out.values()))} words, "
+          f"{both} sentences with both kinds")
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -777,8 +905,10 @@ def main():
     s.add_argument("--rhotic-max", type=float, default=0.85, help="keep speakers at or below this rhotic index")
     s.add_argument("--dry-run", action="store_true", help="report only, don't write the targets")
     sub.add_parser("mark-reduced")
+    sub.add_parser("mark-codas")
     a = p.parse_args()
-    {"measure": cmd_measure, "stats": cmd_stats, "mark-reduced": cmd_mark_reduced}[a.cmd](a)
+    {"measure": cmd_measure, "stats": cmd_stats, "mark-reduced": cmd_mark_reduced,
+     "mark-codas": cmd_mark_codas}[a.cmd](a)
 
 
 if __name__ == "__main__":

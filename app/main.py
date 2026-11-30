@@ -1,4 +1,5 @@
 import functools
+import math
 import statistics
 import threading
 from contextlib import asynccontextmanager
@@ -10,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import parselmouth
 
-from . import aligner, audio, contrast, formants, players, reduction, scoring, settings
+from . import aligner, audio, contrast, formants, players, reduction, scoring, settings, voicing
 from .sentences import get_sentence, pick_sentence
 from .vowels import MAX_FORMANT_HZ, PLAUSIBLE_HZ, get_target, get_targets, plausible
 
@@ -133,7 +134,7 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
     rate = (alignment.speech_sec - sum(durs)) / sent.syllables
     last_word = len(sent.words) - 1
 
-    points, missing, lengths = [], [], []
+    points, missing, lengths, coda_words = [], [], [], []
     for seg, dur, (n0, n1) in zip(segments, durs, nuclei):
         # glide ends: the aligner's interval trimmed to the loud nucleus -- trimmed only, since growing it
         # reaches into loud neighbours (/r/ of "gray"): on 360 TTS takes of /eɪ oʊ/ wrong-way arrows
@@ -173,6 +174,10 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
         if seg.word_index != last_word and rate > 0.02:
             lengths.append(scoring.word_log_length(dur, rate,
                                                    sent.words[seg.word_index].voiceless_after))
+            coda = sent.codas.get(seg.word_index)
+            if coda and dur > 0:  # app/voicing.py: before a voiced vs a voiceless consonant
+                coda_words.append({"word": seg.word, "vowel": sent.vowel, "coda": coda,
+                                   "log_len": math.log(dur / rate)})
 
     quality = sum(p["score"] for p in points) / len(segments) if segments else 0
     length = None
@@ -200,8 +205,9 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
                             "hint": min(checks, key=lambda c: c["score"])["hint"]}
     return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total, "strictness": level,
             "position_score": round(sum(p["position_score"] for p in points) / len(segments)) if segments else 0,
-            "length": length, **summary, "reduction": red,
-            "points": points, "missing": missing, "target": target.to_dict(), "lengths": lengths}
+            "length": length, **summary, "reduction": red, "voicing": voicing.sentence_check(coda_words),
+            "points": points, "missing": missing, "target": target.to_dict(), "lengths": lengths,
+            "coda_words": coda_words}
 
 
 @app.post("/api/analyze")
@@ -229,7 +235,7 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
         raise HTTPException(422, str(e))
     stats, new_best, new_sentence_best = players.record_score(
         player.id, sent.vowel, r["score"], r.pop("lengths"), sent.id, wav, r["strictness"],
-        [(p["f1"], p["f2"]) for p in r["points"]])
+        [(p["f1"], p["f2"]) for p in r["points"]], r.pop("coda_words"))
     return {**r, "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
             "new_best": new_best, "new_sentence_best": new_sentence_best,
             "sentence_best": players.get_player(player.id).board(r["strictness"]).sentence_best.get(sent.id)}
@@ -242,7 +248,10 @@ def player_contrasts(player_id: str):
         p = players.get_player(player_id)
     except KeyError:
         raise HTTPException(404, "Unknown player")
-    return contrast.player_contrasts(p.formants, p.voice)
+    rows = contrast.player_contrasts(p.formants, p.voice)
+    if voicing.NORMS:
+        rows.append(voicing.player_row(p.voicing))
+    return rows
 
 
 @app.get("/api/players/{player_id}/recordings/{sentence_id}")
@@ -284,6 +293,7 @@ def _reading_cached(sentence_id: str, voice: str, _mtime: int, _strictness: str)
     except ValueError as e:
         raise HTTPException(422, str(e))
     r.pop("lengths")
+    r.pop("coda_words")
     return r
 
 

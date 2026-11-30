@@ -326,6 +326,10 @@ function renderChecks(r) {
   else if (r.length) rows.push({ label: "Length", ...r.length, text: r.length.hint });
   if (r.reduction) rows.push({ label: "Weak syllables", ...r.reduction,
     text: r.reduction.scored ? r.reduction.hint : `${r.reduction.hint} (Shown only: not counted in the score.)` });
+  // vowel length before voiced vs voiceless endings (app/voicing.py): one sentence is too few words to
+  // judge, so it's shown as a number, not scored -- the Voicing meter in the contrasts tab judges
+  if (r.voicing) rows.push({ label: "Voicing", value: `${r.voicing.times.toFixed(2)}×`, color: "info",
+    text: r.voicing.hint });
   const list = $("checks");
   list.replaceChildren();
   for (const row of rows) {
@@ -333,7 +337,7 @@ function renderChecks(r) {
     li.innerHTML = `<span class="dot"></span><span class="w"></span><span class="n"></span><span class="h"></span>`;
     li.querySelector(".dot").classList.add(row.color);
     li.querySelector(".w").textContent = row.label;
-    li.querySelector(".n").textContent = row.score == null ? "—" : row.score;
+    li.querySelector(".n").textContent = row.value ?? (row.score == null ? "—" : row.score);
     li.querySelector(".h").textContent = row.text;
     list.append(li);
   }
@@ -723,11 +727,14 @@ function renderContrasts() {
     li.title = c.hint;
     const has = c.ratio != null;
     const pct = has ? Math.max(0, Math.min(1.5, c.ratio)) / 1.5 * 100 : 0;
-    li.innerHTML = `<span class="pair">/${esc(c.ipa_a)}/–/${esc(c.ipa_b)}/</span>` +
+    // vowel pairs show their ratio; the voicing row (app/voicing.py) its length ratio, e.g. 1.32×
+    const label = c.label ? esc(c.label) : `/${esc(c.ipa_a)}/–/${esc(c.ipa_b)}/`;
+    const val = !has ? `${c.words[0]}/${c.words[1]}` : c.times != null ? `${c.times.toFixed(2)}×` : `${c.ratio.toFixed(2)}×`;
+    li.innerHTML = `<span class="pair">${label}</span>` +
       `<span class="ex">${esc((c.examples || []).join("–"))}</span>` +
       `<span class="meter"><span class="fill ${has ? c.color : ""}" style="width:${pct.toFixed(0)}%"></span>` +
       `<span class="native-mark" title="native readers"></span></span>` +
-      `<span class="val">${has ? `${c.ratio.toFixed(2)}×` : `${c.words[0]}/${c.words[1]}`}</span>`;
+      `<span class="val ${has ? c.color : ""}">${val}</span>`;
     if (!has) li.classList.add("pending");
     li.addEventListener("mouseenter", () => { state.contrastFocus = c; drawChart(); });
     li.addEventListener("mouseleave", () => { state.contrastFocus = null; drawChart(); });
@@ -738,7 +745,7 @@ function renderContrasts() {
 // hovered pair: the natives' two vowels (green, dashed) and the player's (their colour), each joined
 function drawContrastFocus(svg, x, y) {
   const c = state.contrastFocus;
-  if (!c) return;
+  if (!c?.native) return; // the voicing row has nothing to show on the chart
   const pairs = [[c.native, "native", "natives"]];
   if (c.mine) pairs.push([c.mine, c.color, "you"]);
   for (const [[a, b], cls, who] of pairs) {

@@ -44,7 +44,7 @@ Scores at different levels aren't comparable, so attempts, bests and best record
 switching shows that level's high scores, and switching back brings the others back. (Scores from before
 the sentence-level targets were reset on 30 Nov 2026; the old file and recordings are in `data/archive/`.)
 
-**Vowel contrasts** (card under the panel; click to open) check whether a player keeps six commonly
+**Vowel contrasts** (the second tab of the Vowel Coach window) check whether a player keeps six commonly
 confused pairs apart — /i/–/ɪ/ sheep–ship, /ɪ/–/ɛ/ bit–bet, /ɛ/–/æ/ bed–bad, /æ/–/ɑ/ cat–cot, /ɑ/–/ʌ/ cot–cut,
 /u/–/ʊ/ pool–pull. It compares the player with *themselves*, not with fixed targets: the gap between their
 own two vowels (their last 30 words of each, any sentence, any strictness), measured along the natives'
@@ -68,6 +68,23 @@ reach, 0 at the typical full vowel. On held-out readers: natives' sentences 92 (
 with full vowels 17 (79 % red). The vowel quality ("uh"-ness) is measured too but only feeds the hint — it
 barely separates reduced from full vowels, since a native's schwa takes its colour from the consonants
 around it. Shown, not counted in the vowel score (`REDUCTION_WEIGHT` in `app/reduction.py`).
+
+**Voicing: vowel length before voiced endings.** Natives hold a vowel clearly longer before b/d/g/v/z
+("bag", "bed") than before p/t/k/f/s ("back", "bet"): 1.38× in the read corpus (men 1.42×, women 1.36×).
+Listeners hear the final consonant largely from this, and speakers of languages that devoice final
+consonants (Russian, German, Polish…) tend to make both equally long. The app compares the same vowel
+in both contexts (`app/voicing.py`): the rate-normalized length of each target word before a voiced or
+voiceless consonant (classified from the CMU dictionary: `scripts/calibrate_sentences.py mark-codas` →
+`app/word_codas.json`, 209 words, 42 sentences with both kinds; the sentence's last word is left out,
+since everyone lengthens it), the difference within each vowel, pooled.
+- *In the Vowel contrasts tab*, a **Voicing** meter from the player's last 100 such words: the share of the
+  natives' difference (1.0 = native, 0 = none). It needs 10 words of each kind — with fewer, single words
+  vary too much (a reader with no difference at all came out green 16–29 % of the time at 4–8 words). Colours:
+  what 85 % / 95 % of natives reach from 10 words (green from 0.53, red below 0.14). Held-out natives: 71 %
+  green, 15 % red; a simulated reader with no difference: 6 % green, 79 % red. The model readings: 1.27× / 1.30×, green.
+- *Under each result*, a **Voicing** row with the ratio in that sentence ("grabbed" vs "fat", "rat"),
+  shown but not judged: one sentence has only a word or two of each kind (the model readings' single
+  sentences range 0.65×–3.0×).
 
 ## Run
 
@@ -107,7 +124,7 @@ Analyze a file without the UI:
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m unittest            # 80 tests, a few seconds (pytest works too, if installed)
+.venv\Scripts\python -m unittest            # 89 tests, a few seconds (pytest works too, if installed)
 $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that load wav2vec2
 ```
 
@@ -118,6 +135,7 @@ $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that lo
 - `test_scoring`, `test_sentences`: targets, plausibility limits, z / score / colour / hints, glide,
   r-colour and length checks; the sentence bank, spelling rules (voiced/voiceless, syllables).
 - `test_reduction`: which vowels count as unstressed, the length score, the check on synthetic speech.
+- `test_voicing`: voiced/voiceless endings from the dictionary, the within-vowel comparison, the meter, history.
 - `test_contrast`: the contrast ratio (native-like 1, merged 0, voice size cancels out), colours, history.
 - `test_settings`: the strictness levels (ordered spreads, persisted, targets follow the setting).
 - `test_players`, `test_api`: profiles, best scores kept per strictness, best recordings (replaced only
@@ -151,6 +169,7 @@ browser mic ──raw PCM──▶ WAV ──▶ POST /api/analyze
 | `app/players.py` | Player profiles, per-vowel high scores, recent vowel lengths (JSON file, atomic writes) |
 | `app/sentences.py` | Sentence bank; mark vowel letters with `[ ]`, e.g. `P[a]t's c[a]t` |
 | `app/reduction.py`, `app/reduced_vowels.json` | Weak-syllable check; each sentence's unstressed vowels (generated) |
+| `app/voicing.py`, `app/word_codas.json` | Vowel length before voiced / voiceless endings; each sentence's endings (generated) |
 | `app/contrast.py` | Vowel contrasts from the player's own recent formants |
 | `app/scoring.py` | All thresholds (ellipse size, color cut-offs, score curve) |
 | `static/` | Vanilla JS UI: SVG chart, AudioWorklet recorder, WAV encoder |
@@ -180,6 +199,8 @@ targets' **averages** come from natives reading connected text, measured by the 
 # data\corpora: LibriSpeech\{dev,test}-clean + SPEAKERS.TXT, arctic\cmu_us_*_arctic, cmudict.dict
 .venv\Scripts\python -m scripts.calibrate_sentences measure   # 9,850 utterances -> 19,147 stressed + 31,293 unstressed vowels, ~10 min
 .venv\Scripts\python -m scripts.calibrate_sentences stats     # -> app\sentence_targets.json + report
+.venv\Scripts\python -m scripts.calibrate_sentences mark-reduced  # after editing sentences: unstressed vowels
+.venv\Scripts\python -m scripts.calibrate_sentences mark-codas    # ... and voiced / voiceless endings
 ```
 
 The **spread** (ellipse size) is a choice: in connected speech neighbouring vowels overlap, so targets
@@ -299,7 +320,9 @@ scorer is right.
   nucleus (within 12 dB of the peak), which keeps them out of most consonant transitions. In open
   syllables ("gray", "go") they can still run into the next word, so those arrows are sometimes
   huge; overshoot is not penalized. Connected-speech arrows are typically ~2x the native hVd glide.
-- **Length context** uses spelling to guess a following voiceless consonant and counts syllables from spelling.
+- **Length context**: the length check still guesses a following voiceless consonant from spelling and corrects
+  by a fixed 0.80 (the Voicing check uses the dictionary; natives measure 1/1.38 = 0.72 against voiced
+  obstruents, ~0.77 against everything else), and counts syllables from spelling.
 - **Cot–caught**: many GA speakers merge ɑ/ɔ; consider making ɔ optional.
 - The spreads (and the children's targets) still come from Hillenbrand's speakers, mostly from Michigan.
 - Validated on held-out native readers, but not yet against listeners' judgements of learners' speech.
