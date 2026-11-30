@@ -118,12 +118,15 @@ button:disabled { opacity: .5; cursor: wait; }
 #chart .pt.model { fill: var(--model); stroke: #fff; stroke-width: 1.5; opacity: .85; }
 #reading { margin: 6px 0 0; font-size: .85rem; }
 #reading small { color: #666; }
+#chart .glide.model { stroke: var(--model); stroke-width: 1.5; stroke-dasharray: 4 3; opacity: .55; }
+#chart .arrowhead.model { fill: var(--model); }
 #reading .dot.model { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--model); margin-right: 6px; }
 
 /* hovering a word (sentence, word list) or a dot: that word's dots stand out, the rest fade */
-#chart.focus .pt:not(.hl), #chart.focus .glide.user:not(.hl) { opacity: .12; }
+#chart.focus .pt:not(.hl), #chart.focus .glide.user:not(.hl), #chart.focus .glide.model:not(.hl) { opacity: .12; }
 #chart .pt.hl { opacity: 1; stroke: var(--fg); stroke-width: 2.5; }
 #chart .glide.user.hl { opacity: 1; }
+#chart .glide.model.hl { opacity: 1; stroke-width: 2; }
 #sentence mark.hl { box-shadow: 0 0 0 2px var(--fg); }
 #words li.hl { background: rgba(0, 0, 0, .05); border-radius: 6px; }
 

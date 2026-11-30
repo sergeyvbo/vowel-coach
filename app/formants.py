@@ -32,8 +32,12 @@ def _median_at(formant, n: int, times) -> float | None:
     return float(np.median(vals)) if len(vals) >= max(2, len(times) // 2) else None
 
 
-def measure_full(sound: parselmouth.Sound, start: float, end: float, max_formant: float) -> Measurement | None:
-    """F1/F2 (+F3, glide) of the vowel in [start, end]. None if F1/F2 are unmeasurable."""
+def measure_full(sound: parselmouth.Sound, start: float, end: float, max_formant: float,
+                 glide_bounds: tuple[float, float] | None = None) -> Measurement | None:
+    """F1/F2 (+F3, glide) of the vowel in [start, end]. None if F1/F2 are unmeasurable.
+    glide_bounds: a tighter vowel interval (refine_bounds) for the glide's 20% / 80% points, which sit
+    near the consonants and so suffer most from a rough boundary."""
+    g_start, g_end = glide_bounds or (start, end)
     if end - start < MIN_WINDOW_SEC:
         mid = (start + end) / 2
         start, end = mid - MIN_WINDOW_SEC / 2, mid + MIN_WINDOW_SEC / 2
@@ -41,8 +45,14 @@ def measure_full(sound: parselmouth.Sound, start: float, end: float, max_formant
     if end <= start:
         return None
 
+    if g_end - g_start < MIN_WINDOW_SEC:
+        g_mid = (g_start + g_end) / 2
+        g_start, g_end = g_mid - MIN_WINDOW_SEC / 2, g_mid + MIN_WINDOW_SEC / 2
+    g_start, g_end = max(g_start, 0.0), min(g_end, sound.duration)
+
     pad = 0.05  # analysis context around the segment
-    part = sound.extract_part(from_time=max(0.0, start - pad), to_time=min(sound.duration, end + pad),
+    lo, hi = min(start, g_start), max(end, g_end)
+    part = sound.extract_part(from_time=max(0.0, lo - pad), to_time=min(sound.duration, hi + pad),
                               preserve_times=True)
     formant = part.to_formant_burg(time_step=0.005, max_number_of_formants=5,
                                    maximum_formant=max_formant, window_length=0.025)
@@ -57,7 +67,9 @@ def measure_full(sound: parselmouth.Sound, start: float, end: float, max_formant
             f2s.append(f2)
     if len(f1s) < 3:
         return None
-    early, late = at(0.15, 0.25, 5), at(0.75, 0.85, 5)
+    g_dur = g_end - g_start
+    g_at = lambda a, b, n: np.linspace(g_start + a * g_dur, g_start + b * g_dur, n)  # noqa: E731
+    early, late = g_at(0.15, 0.25, 5), g_at(0.75, 0.85, 5)
     return Measurement(float(np.median(f1s)), float(np.median(f2s)), _median_at(formant, 3, mid),
                        _median_at(formant, 1, early), _median_at(formant, 2, early),
                        _median_at(formant, 1, late), _median_at(formant, 2, late))

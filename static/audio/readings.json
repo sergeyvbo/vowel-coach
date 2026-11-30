@@ -145,7 +145,7 @@
    "cer": 0.0
   },
   "ey-1": {
-   "score": 85,
+   "score": 80,
    "n": 17,
    "ref": "am_adam",
    "exaggeration": 0.61,
@@ -183,7 +183,7 @@
    "cer": 0.042
   },
   "ey-4": {
-   "score": 88,
+   "score": 92,
    "n": 0,
    "ref": "am_echo",
    "exaggeration": 0.56,
@@ -562,7 +562,7 @@
    "cer": 0.0
   },
   "ow-5": {
-   "score": 91,
+   "score": 89,
    "n": 17,
    "ref": "am_adam",
    "exaggeration": 0.62,
@@ -1054,7 +1054,7 @@
    "cer": 0.0
   },
   "ey-1": {
-   "score": 87,
+   "score": 88,
    "n": 20,
    "ref": "cbbest_woman",
    "exaggeration": 0.73,
@@ -1065,7 +1065,7 @@
    "cer": 0.0
   },
   "ey-2": {
-   "score": 82,
+   "score": 81,
    "n": 13,
    "ref": "af_sarah",
    "exaggeration": 0.66,

@@ -105,14 +105,19 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
     # speaking rate: time per syllable outside the scored vowels (so a sentence full of long
     # vowels doesn't inflate its own yardstick)
     # vowel length: the aligner's rough interval tightened to the loud vowel nucleus
-    durs = [(lambda a, b: b - a)(*formants.refine_bounds(sound, seg.start, seg.end, scoring.LENGTH_REFINE_DB))
-            for seg in segments]
+    nuclei = [formants.refine_bounds(sound, seg.start, seg.end, scoring.LENGTH_REFINE_DB) for seg in segments]
+    durs = [b - a for a, b in nuclei]
     rate = (alignment.speech_sec - sum(durs)) / sent.syllables
     last_word = len(sent.words) - 1
 
     points, missing, lengths = [], [], []
-    for seg, dur in zip(segments, durs):
-        m = formants.measure_full(sound, seg.start, seg.end, MAX_FORMANT_HZ[voice])
+    for seg, dur, (n0, n1) in zip(segments, durs, nuclei):
+        # glide ends: the aligner's interval trimmed to the loud nucleus -- trimmed only, since growing it
+        # reaches into loud neighbours (/r/ of "gray"): on 360 TTS takes of /eɪ oʊ/ wrong-way arrows
+        # 9.7% -> 8.4% and glide score 83 -> 85 (growing: 17%, 77)
+        g0, g1 = max(seg.start, n0), min(seg.end, n1)
+        m = formants.measure_full(sound, seg.start, seg.end, MAX_FORMANT_HZ[voice],
+                                  (g0, g1) if g1 > g0 else None)
         # implausible F1/F2 = a tracking error (e.g. F2 taken for F1), not a vowel: count as unmeasured
         if m is None or seg.confidence < scoring.MIN_CONFIDENCE or not plausible(m.f1, m.f2, voice):
             missing.append({"word": seg.word, "word_index": seg.word_index})

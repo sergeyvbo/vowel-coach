@@ -185,8 +185,10 @@ scorer is right.
 - **Vowel boundaries are heuristic.** CTC character spikes are approximate; very short vowels are
   widened to 60 ms. For phone-accurate boundaries plug in Montreal Forced Aligner behind
   `align_vowels()` (same return type).
-- **Glide endpoints in open syllables** ("gray", "go") can run into the next word, so those arrows are
-  sometimes huge; overshoot is not penalized.
+- **Glide endpoints** are measured at 20% / 80% of the aligner's vowel interval trimmed to the loud
+  nucleus (within 12 dB of the peak), which keeps them out of most consonant transitions. In open
+  syllables ("gray", "go") they can still run into the next word, so those arrows are sometimes
+  huge; overshoot is not penalized. Connected-speech arrows are typically ~2x the native hVd glide.
 - **Length context** uses spelling to guess a following voiceless consonant and counts syllables from spelling.
 - **Cot–caught**: many GA speakers merge ɑ/ɔ; consider making ɔ optional.
 - Hillenbrand's speakers were mostly from Michigan, so æ sits fronter than ɛ in the reference —

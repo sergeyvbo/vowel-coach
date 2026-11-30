@@ -68,7 +68,7 @@ function drawChart() {
 
   drawTrapezoid(svg, x, y);
   const defs = el("defs", {}, svg);
-  for (const [id, cls] of [["arrow-native", "native"], ["arrow-user", "user"]]) {
+  for (const [id, cls] of [["arrow-native", "native"], ["arrow-user", "user"], ["arrow-model", "model"]]) {
     const m = el("marker", { id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6,
       orient: "auto-start-reverse" }, defs);
     el("path", { d: "M0,0 L10,5 L0,10 z", class: `arrowhead ${cls}` }, m);
@@ -112,8 +112,12 @@ function drawChart() {
   }
 
   // model reading (▶ Listen): blue, under the user's points
-  // (no glide arrows: they clutter the chart; the tooltip gives the glide share)
+  // diphthongs also get a glide arrow (thin, faint, dashed; full strength when its word is hovered)
   for (const p of state.reading?.points || []) {
+    if (p.f1_20 != null) {
+      el("line", { class: "glide model", x1: x(p.f2_20), y1: y(p.f1_20), x2: x(p.f2_80), y2: y(p.f1_80),
+        "marker-end": "url(#arrow-model)", "clip-path": "url(#plot-area)", "data-w": wkey(p.word) }, svg);
+    }
     const c = el("circle", { class: "pt model", cx: x(p.f2), cy: y(p.f1), r: 6, "data-w": wkey(p.word) }, svg);
     hoverDot(c, p, 0, "model reading");
   }
