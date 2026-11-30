@@ -4,103 +4,145 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vowel Coach — General American</title>
+  <link rel="stylesheet" href="https://unpkg.com/xp.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>Vowel Coach</h1>
-    <p class="sub">Pick a vowel on the chart, read the sentence aloud, see where your vowels land.</p>
-  </header>
-
   <main>
-    <section class="chart-wrap">
-      <svg id="chart" viewBox="0 0 640 500" role="img" aria-label="Vowel chart: F2 horizontal, F1 vertical"></svg>
-      <div id="tooltip" hidden></div>
-    </section>
+    <!-- the vowel chart -->
+    <div id="chart-window" class="window">
+      <div class="title-bar">
+        <div class="title-bar-text"><span class="app-icon" aria-hidden="true">🗣</span> Vowel Chart — Vowel Coach</div>
+        <div class="title-bar-controls">
+          <button aria-label="Minimize" title="Minimize"></button>
+          <button aria-label="Maximize" title="Maximize"></button>
+        </div>
+      </div>
+      <div class="window-body chart-wrap">
+        <svg id="chart" viewBox="0 0 640 500" role="img" aria-label="Vowel chart: F2 horizontal, F1 vertical"></svg>
+        <div id="tooltip" hidden></div>
+      </div>
+      <div class="status-bar">
+        <p class="status-bar-field">Pick a vowel on the chart, read the sentence aloud, see where your vowels land.</p>
+        <p class="status-bar-field">General American</p>
+      </div>
+    </div>
 
     <div class="side">
-      <section id="players-card" class="card">
-        <h2>Players <small id="players-vowel"></small></h2>
-        <ul id="players"></ul>
-        <button id="add-player" class="link">+ Add player</button>
-
-        <form id="player-form" hidden autocomplete="off">
-          <h3 id="player-form-title">New player</h3>
-          <label>Name <input name="name" maxlength="30" required></label>
-          <fieldset>
-            <legend>Sex</legend>
-            <label><input type="radio" name="sex" value="female"> Female</label>
-            <label><input type="radio" name="sex" value="male"> Male</label>
-          </fieldset>
-          <fieldset>
-            <legend>Age</legend>
-            <label><input type="radio" name="age" value="adult"> Adult</label>
-            <label><input type="radio" name="age" value="kid"> Kid</label>
-          </fieldset>
-          <p id="player-error" class="error"></p>
-          <div class="controls">
-            <button type="submit" class="primary">Save</button>
-            <button type="button" id="player-cancel">Cancel</button>
-          </div>
-        </form>
-      </section>
-
-      <!-- all practice commands in one place, above the sentence and results -->
-      <section id="commands" class="card" hidden>
-        <div class="controls">
-          <button id="rec" class="primary">● Record</button>
-          <button id="retry" class="primary" hidden title="Clear this result and record again">Try again</button>
-          <button id="play" title="Hear a model reading (synthetic American voice)">▶ Listen</button>
-          <button id="play-best" title="Hear your best-scoring recording of this sentence" disabled>▶ My best</button>
-          <button id="new-sentence">New sentence</button>
-          <button id="clear-dots" title="Remove earlier dots and arrows for this vowel from the chart (scores are kept)">Clear chart</button>
+      <div id="players-card" class="window">
+        <div class="title-bar">
+          <div class="title-bar-text"><span class="app-icon" aria-hidden="true">👥</span> Players</div>
+          <div class="title-bar-controls"><button aria-label="Minimize" title="Minimize"></button></div>
         </div>
-        <div class="panel-row">
-          <label class="speed" title="Playback speed of the model reading and your best recording (pitch is kept)">
-            Listen speed <input id="speed" type="range" min="0.5" max="1" step="0.05" value="1">
-            <output id="speed-out">1.00×</output>
-          </label>
-          <label class="strictness">Strictness
-            <select id="strictness" aria-label="Scoring strictness for everyone">
-              <option value="lenient">Lenient</option>
-              <option value="balanced">Balanced</option>
-              <option value="strict">Strict</option>
-            </select>
-          </label>
+        <div class="window-body">
+          <p class="caption"><small id="players-vowel"></small></p>
+          <ul id="players" class="listbox"></ul>
+          <button id="add-player">Add player…</button>
+
+          <form id="player-form" hidden autocomplete="off">
+            <fieldset>
+              <legend id="player-form-title">New player</legend>
+              <div class="field-row">
+                <label for="pf-name">Name:</label>
+                <input id="pf-name" name="name" type="text" maxlength="30" required>
+              </div>
+              <div class="field-row">
+                <span class="field-label">Sex:</span>
+                <input id="pf-female" type="radio" name="sex" value="female"><label for="pf-female">Female</label>
+                <input id="pf-male" type="radio" name="sex" value="male"><label for="pf-male">Male</label>
+              </div>
+              <div class="field-row">
+                <span class="field-label">Age:</span>
+                <input id="pf-adult" type="radio" name="age" value="adult"><label for="pf-adult">Adult</label>
+                <input id="pf-kid" type="radio" name="age" value="kid"><label for="pf-kid">Kid</label>
+              </div>
+              <p id="player-error" class="error"></p>
+              <div class="field-row buttons">
+                <button type="submit">OK</button>
+                <button type="button" id="player-cancel">Cancel</button>
+              </div>
+            </fieldset>
+          </form>
         </div>
-      </section>
+      </div>
 
-      <section id="panel" class="card">
-        <div id="intro">
-          <h2>Choose a vowel</h2>
-          <p>Click any vowel symbol on the chart. Front vowels are on the left, back vowels on the right;
-             close (high) vowels at the top, open (low) at the bottom.</p>
+      <div id="panel" class="window">
+        <div class="title-bar">
+          <div class="title-bar-text"><span class="app-icon" aria-hidden="true">🎤</span> Vowel Coach</div>
+          <div class="title-bar-controls"><button aria-label="Minimize" title="Minimize"></button></div>
         </div>
+        <div class="window-body">
+          <menu role="tablist" aria-label="Practice and contrasts">
+            <button role="tab" id="tab-practice" aria-controls="practice-tab" aria-selected="true">Practice</button>
+            <button role="tab" id="tab-contrasts" aria-controls="contrasts-card" hidden>Vowel contrasts</button>
+          </menu>
 
-        <div id="practice" hidden>
-          <h2><span id="v-ipa"></span> <small id="v-name"></small></h2>
-          <p class="hint"><span id="who-practices"></span> Read this sentence aloud at a natural pace. Highlighted words are scored; dotted ones should be short and weak.</p>
-          <p id="sentence"></p>
-          <p id="reading" hidden></p>
-          <p id="status" aria-live="polite"></p>
-
-          <div id="result" hidden>
-            <div class="result-head">
-              <div class="score"><span id="score"></span><small>/100</small></div>
-              <p id="best"></p>
+          <article role="tabpanel" id="practice-tab" aria-labelledby="tab-practice">
+            <!-- all practice commands in one place, above the sentence and results -->
+            <div id="commands" class="toolbar" hidden>
+              <div class="controls">
+                <button id="rec" class="primary">● Record</button>
+                <button id="retry" class="primary" hidden title="Clear this result and record again">Try again</button>
+                <button id="play" title="Hear a model reading (synthetic American voice)">▶ Listen</button>
+                <button id="play-best" title="Hear your best-scoring recording of this sentence" disabled>▶ My best</button>
+                <button id="new-sentence">New sentence</button>
+                <button id="clear-dots" title="Remove earlier dots and arrows for this vowel from the chart (scores are kept)">Clear chart</button>
+              </div>
+              <div class="panel-row">
+                <div class="field-row speed" title="Playback speed of the model reading and your best recording (pitch is kept)">
+                  <label for="speed">Listen speed:</label>
+                  <input id="speed" type="range" min="0.5" max="1" step="0.05" value="1">
+                  <output id="speed-out">1.00×</output>
+                </div>
+                <div class="field-row strictness">
+                  <label for="strictness">Strictness:</label>
+                  <select id="strictness" aria-label="Scoring strictness for everyone">
+                    <option value="lenient">Lenient</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="strict">Strict</option>
+                  </select>
+                </div>
+              </div>
             </div>
-            <ul id="checks"></ul>
-            <ul id="words"></ul>
-          </div>
-        </div>
-      </section>
 
-      <details id="contrasts-card" class="card" hidden>
-        <summary><h2>Vowel contrasts <small id="contrasts-sub">do you keep these pairs apart?</small></h2></summary>
-        <ul id="contrasts"></ul>
-        <p class="hint">From your last words of each vowel, whatever the sentence. 1.0× = as far apart as native
-          readers, 0 = merged. Hover a pair to see it on the chart.</p>
-      </details>
+            <div id="intro">
+              <h2>Choose a vowel</h2>
+              <p>Click any vowel symbol on the chart. Front vowels are on the left, back vowels on the right;
+                 close (high) vowels at the top, open (low) at the bottom.</p>
+            </div>
+
+            <div id="practice" hidden>
+              <h2><span id="v-ipa"></span> <small id="v-name"></small></h2>
+              <p class="hint"><span id="who-practices"></span> Read this sentence aloud at a natural pace. Highlighted words are scored; dotted ones should be short and weak.</p>
+              <p id="sentence" class="sunken"></p>
+              <p id="reading" hidden></p>
+              <p id="status" aria-live="polite"></p>
+
+              <div id="result" hidden>
+                <fieldset>
+                  <legend>Result</legend>
+                  <div class="result-head">
+                    <div class="score"><span id="score"></span><small>/100</small></div>
+                    <div class="score-side">
+                      <progress id="score-bar" max="100" value="0"></progress>
+                      <p id="best"></p>
+                    </div>
+                  </div>
+                  <ul id="checks"></ul>
+                </fieldset>
+                <ul id="words" class="sunken"></ul>
+              </div>
+            </div>
+          </article>
+
+          <article role="tabpanel" id="contrasts-card" aria-labelledby="tab-contrasts" hidden>
+            <h2>Do you keep these pairs apart? <small id="contrasts-sub"></small></h2>
+            <ul id="contrasts"></ul>
+            <p class="hint">From your last words of each vowel, whatever the sentence. 1.0× = as far apart as native
+              readers, 0 = merged. Hover a pair to see it on the chart.</p>
+          </article>
+        </div>
+      </div>
     </div>
   </main>
 

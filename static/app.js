@@ -230,6 +230,8 @@ async function selectVowel(t) {
   state.selected = t;
   state.result = null;
   $("intro").hidden = true;
+  tabChosen = true;
+  showTab("tab-practice");
   $("practice").hidden = false;
   $("commands").hidden = false;
   $("v-ipa").textContent = `/${t.ipa}/`;
@@ -286,6 +288,7 @@ function renderSentence() {
 function renderResult() {
   const r = state.result;
   $("score").textContent = r.score;
+  $("score-bar").value = r.score;
   $("best").textContent = r.new_best
     ? `New personal best for ${state.player.name}! Recording saved (▶ My best).`
     : r.new_sentence_best
@@ -679,14 +682,32 @@ $("player-form").addEventListener("submit", savePlayer);
 
 // ---------- vowel contrasts (app/contrast.py): the player's own pairs, e.g. "sheep" vs "ship" ----------
 
-const CONTRASTS_OPEN_KEY = "vowelCoach.contrastsOpen";
+// Practice and Vowel contrasts are two tabs of one window; the last one picked is remembered
+const TAB_KEY = "vowelCoach.tab";
+let tabChosen = false; // the user (or picking a vowel) chose a tab this visit: don't restore the saved one
+
+function showTab(id) {
+  for (const t of document.querySelectorAll('#panel [role="tab"]')) {
+    const on = t.id === id;
+    t.setAttribute("aria-selected", String(on));
+    $(t.getAttribute("aria-controls")).hidden = !on;
+  }
+}
+for (const t of document.querySelectorAll('#panel [role="tab"]')) {
+  t.addEventListener("click", () => { tabChosen = true; showTab(t.id); localStorage.setItem(TAB_KEY, t.id); });
+}
 
 async function loadContrasts() {
-  const card = $("contrasts-card");
-  if (!state.player) { card.hidden = true; state.contrasts = []; return; }
+  const tab = $("tab-contrasts");
+  if (!state.player) {
+    tab.hidden = true; state.contrasts = [];
+    if (tab.getAttribute("aria-selected") === "true") showTab("tab-practice");
+    return;
+  }
   const res = await fetch(`/api/players/${state.player.id}/contrasts`);
   state.contrasts = res.ok ? await res.json() : [];
-  card.hidden = false;
+  tab.hidden = false;
+  if (localStorage.getItem(TAB_KEY) === "tab-contrasts" && !tabChosen) showTab("tab-contrasts");
   renderContrasts();
 }
 
@@ -732,8 +753,28 @@ function drawContrastFocus(svg, x, y) {
   }
 }
 
-$("contrasts-card").open = localStorage.getItem(CONTRASTS_OPEN_KEY) === "1";
-$("contrasts-card").addEventListener("toggle", (e) => localStorage.setItem(CONTRASTS_OPEN_KEY, e.target.open ? "1" : "0"));
+// ---------- XP windows: Minimize folds a window to its title bar (remembered), Maximize fills the screen ----------
+
+for (const win of document.querySelectorAll(".window[id]")) {
+  const key = `vowelCoach.min.${win.id}`;
+  const saved = localStorage.getItem(key);
+  const min = saved === "1";
+  win.classList.toggle("minimized", min);
+  const minBtn = win.querySelector('.title-bar-controls [aria-label="Minimize"]');
+  minBtn?.addEventListener("click", () => {
+    localStorage.setItem(key, win.classList.toggle("minimized") ? "1" : "0");
+  });
+  const maxBtn = win.querySelector('.title-bar-controls [aria-label="Maximize"], .title-bar-controls [aria-label="Restore"]');
+  const toggleMax = () => {
+    const on = win.classList.toggle("maximized");
+    if (on) win.classList.remove("minimized");
+    maxBtn?.setAttribute("aria-label", on ? "Restore" : "Maximize");
+    if (maxBtn) maxBtn.title = on ? "Restore" : "Maximize";
+  };
+  maxBtn?.addEventListener("click", toggleMax);
+  if (maxBtn) win.querySelector(".title-bar").addEventListener("dblclick", toggleMax);
+}
+
 
 // ---------- strictness (app-wide; scores and bests are kept per level) ----------
 
