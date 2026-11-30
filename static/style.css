@@ -143,3 +143,28 @@ button:disabled { opacity: .5; cursor: wait; }
 /* app-wide strictness switch (command panel) */
 .strictness { font-size: .85rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .strictness select { font-size: .85rem; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+
+/* vowel contrasts card */
+#contrasts-card summary { cursor: pointer; list-style: none; }
+#contrasts-card summary::-webkit-details-marker { display: none; }
+#contrasts-card summary h2::before { content: "▸ "; color: var(--muted); }
+#contrasts-card[open] summary h2::before { content: "▾ "; }
+#contrasts-card summary h2 { margin: 0; }
+#contrasts { list-style: none; padding: 0; margin: 6px 0 4px; font-size: .88rem; }
+#contrasts li { display: grid; grid-template-columns: 4.6em 6.4em 1fr 3.4em; gap: 8px; align-items: center; padding: 2px 4px; border-radius: 6px; cursor: default; }
+#contrasts li:hover { background: #f3f1ec; }
+#contrasts li.pending { color: var(--muted); }
+#contrasts .pair { font-weight: 600; }
+#contrasts .ex { color: var(--muted); font-size: .8rem; }
+#contrasts .meter { position: relative; height: 8px; background: #eeece6; border-radius: 4px; }
+#contrasts .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+#contrasts .fill.green { background: var(--green); } #contrasts .fill.yellow { background: var(--yellow); } #contrasts .fill.red { background: var(--red); }
+#contrasts .native-mark { position: absolute; left: 66.7%; top: -3px; bottom: -3px; width: 2px; background: var(--fg); opacity: .5; }
+#contrasts .val { text-align: right; font-variant-numeric: tabular-nums; }
+#chart .contrast-line { stroke-width: 2; stroke-dasharray: 6 4; }
+#chart .contrast-pt { fill: none; stroke-width: 2.5; }
+#chart .contrast-label { font-size: 12px; font-weight: 600; }
+#chart .native { stroke: var(--green); } #chart text.contrast-label.native { fill: var(--green); stroke: none; }
+#chart .contrast-line.green, #chart .contrast-pt.green { stroke: var(--fg); } #chart text.contrast-label.green { fill: var(--fg); }
+#chart .contrast-line.yellow, #chart .contrast-pt.yellow { stroke: #b48c00; } #chart text.contrast-label.yellow { fill: #b48c00; }
+#chart .contrast-line.red, #chart .contrast-pt.red { stroke: var(--red); } #chart text.contrast-label.red { fill: var(--red); }

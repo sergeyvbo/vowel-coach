@@ -469,6 +469,47 @@ def screen(toks: list[dict], threshold: float) -> tuple[list[dict], dict]:
     return [t for t in toks if t["speaker"] in keep], idx
 
 
+
+# ---------- vowel contrasts (app/contrast.py) ----------
+
+CONTRAST_PAIRS = [("i", "ih"), ("ih", "eh"), ("eh", "ae"), ("ae", "aa"), ("aa", "ah"), ("uw", "uh")]
+CONTRAST_WORDS = 5  # a player's meter starts with a few words of each vowel: calibrate at that size
+
+
+def contrast_ratio(a: np.ndarray, b: np.ndarray, native: np.ndarray) -> float:
+    """How far apart two vowels are, along the natives' direction, as a share of the natives' gap:
+    projection of mean(log b) - mean(log a) on `native` (log-Hz F1/F2 difference). 1 = native-like,
+    0 = merged, < 0 = the wrong way round. Log Hz: vocal-tract size scales both vowels alike."""
+    d = np.log(b).mean(axis=0) - np.log(a).mean(axis=0)
+    return float(d @ native / (native @ native))
+
+
+def contrast_thresholds(kept: list[dict], targets: dict, draws: int = 200, seed: int = 0) -> dict:
+    """Per pair: the ratio natives reach from CONTRAST_WORDS random words of each vowel (their own
+    gap, measured from as few words as a player starts with). green = 15th percentile, yellow = 5th."""
+    rng = np.random.default_rng(seed)
+    by = defaultdict(lambda: defaultdict(list))
+    for t in kept:
+        by[(t["speaker"], t["group"])][t["vowel"]].append((t["f1"], t["f2"]))
+    out = {}
+    for a, b in CONTRAST_PAIRS:
+        vals, full = [], []
+        for (spk, g), vs in by.items():
+            if len(vs[a]) < CONTRAST_WORDS or len(vs[b]) < CONTRAST_WORDS:
+                continue
+            ta, tb = targets[g][a], targets[g][b]
+            native = np.log([tb["f1"], tb["f2"]]) - np.log([ta["f1"], ta["f2"]])
+            xa, xb = np.array(vs[a]), np.array(vs[b])
+            full.append(contrast_ratio(xa, xb, native))
+            for _ in range(draws):
+                vals.append(contrast_ratio(xa[rng.choice(len(xa), CONTRAST_WORDS, replace=False)],
+                                           xb[rng.choice(len(xb), CONTRAST_WORDS, replace=False)], native))
+        out[f"{a}-{b}"] = {"green": round(float(np.percentile(vals, 15)), 3),
+                           "yellow": round(float(np.percentile(vals, 5)), 3),
+                           "median": round(float(np.median(full)), 3), "speakers": len(full)}
+    return out
+
+
 SUBSTITUTIONS = [("i", "ih"), ("ih", "i"), ("ih", "eh"), ("eh", "ae"), ("ae", "eh"), ("ae", "aa"), ("aa", "ah"),
                  ("ah", "aa"), ("ao", "ow"), ("uh", "uw"), ("uw", "uh"), ("ey", "eh"), ("eh", "ih"), ("ah", "uh")]
 
@@ -532,7 +573,13 @@ def cmd_stats(a):
                         "the alignment noise length_check adds on its own, is measured_sd_log_dur",
             "child": "no free child corpus: Hillenbrand children x the adults' isolated-word -> sentence ratios",
             "rhotic_max": a.rhotic_max}
-    OUT_JSON.write_text(json.dumps({"meta": meta, "targets": out}, indent=2, ensure_ascii=False), encoding="utf-8")
+    contrasts = {"pairs": [list(p) for p in CONTRAST_PAIRS], "min_words": 3, "calibrated_words": CONTRAST_WORDS,
+                 "thresholds": contrast_thresholds(kept, out)}
+    print("\nvowel contrasts (natives, ratio of the native gap from", CONTRAST_WORDS, "words each):")
+    for k, v in contrasts["thresholds"].items():
+        print(f"  {k:6} {v}")
+    OUT_JSON.write_text(json.dumps({"meta": meta, "targets": out, "contrasts": contrasts}, indent=2,
+                                   ensure_ascii=False), encoding="utf-8")
     print(f"\nwrote {OUT_JSON.relative_to(ROOT)}")
     print(f"{'':6}{'man: Hillenbrand -> sentences':>44}{'woman':>40}")
     for v in vowels:

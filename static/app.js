@@ -8,7 +8,7 @@ const PLAYER_KEY = "vowelCoach.playerId";
 
 // history: player id -> vowel id -> results, newest first (index = how many attempts ago)
 const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {}, reading: null,
-  strictness: null };
+  strictness: null, contrasts: [], contrastFocus: null };
 // reading: analysis of the model reading (▶ Listen) of the current sentence, drawn as blue dots
 
 const voice = () => state.player?.voice || "man";
@@ -122,6 +122,8 @@ function drawChart() {
     const c = el("circle", { class: "pt model", cx: x(p.f2), cy: y(p.f1), r: 6, "data-w": wkey(p.word) }, svg);
     hoverDot(c, p, 0, "model reading");
   }
+
+  drawContrastFocus(svg, x, y);
 
   // user's points: oldest first so the latest attempt is drawn on top
   const hist = attempts();
@@ -491,6 +493,7 @@ async function analyze(wav) {
     $("status").textContent = "";
     renderResult();
     renderPlayers();
+    loadContrasts();
   } catch (e) {
     $("status").textContent = `Error: ${e.message}`;
   } finally {
@@ -556,6 +559,7 @@ async function selectPlayer(p, forceReload = false) {
   $("result").hidden = true;
   $("status").textContent = "";
   renderPlayers();
+  loadContrasts();
   if (voiceChanged) await loadTargets(); // kids/women/men have different target positions
   else { drawChart(); renderSentence(); }
 }
@@ -648,6 +652,7 @@ async function deletePlayer(p) {
   if (state.player?.id === p.id) {
     state.player = null;
     localStorage.removeItem(PLAYER_KEY);
+    loadContrasts(); // hides the card
     state.result = null;
     $("result").hidden = true;
   }
@@ -658,6 +663,64 @@ async function deletePlayer(p) {
 $("add-player").addEventListener("click", () => openPlayerForm());
 $("player-cancel").addEventListener("click", closePlayerForm);
 $("player-form").addEventListener("submit", savePlayer);
+
+// ---------- vowel contrasts (app/contrast.py): the player's own pairs, e.g. "sheep" vs "ship" ----------
+
+const CONTRASTS_OPEN_KEY = "vowelCoach.contrastsOpen";
+
+async function loadContrasts() {
+  const card = $("contrasts-card");
+  if (!state.player) { card.hidden = true; state.contrasts = []; return; }
+  const res = await fetch(`/api/players/${state.player.id}/contrasts`);
+  state.contrasts = res.ok ? await res.json() : [];
+  card.hidden = false;
+  renderContrasts();
+}
+
+function renderContrasts() {
+  const measured = state.contrasts.filter((c) => c.ratio != null);
+  const weak = measured.filter((c) => c.color !== "green").length;
+  $("contrasts-sub").textContent = !measured.length ? "practise more vowels to measure"
+    : weak ? `${weak} of ${measured.length} pairs too close` : `all ${measured.length} measured pairs apart`;
+  const ul = $("contrasts");
+  ul.innerHTML = "";
+  for (const c of state.contrasts) {
+    const li = document.createElement("li");
+    li.title = c.hint;
+    const has = c.ratio != null;
+    const pct = has ? Math.max(0, Math.min(1.5, c.ratio)) / 1.5 * 100 : 0;
+    li.innerHTML = `<span class="pair">/${esc(c.ipa_a)}/–/${esc(c.ipa_b)}/</span>` +
+      `<span class="ex">${esc((c.examples || []).join("–"))}</span>` +
+      `<span class="meter"><span class="fill ${has ? c.color : ""}" style="width:${pct.toFixed(0)}%"></span>` +
+      `<span class="native-mark" title="native readers"></span></span>` +
+      `<span class="val">${has ? `${c.ratio.toFixed(2)}×` : `${c.words[0]}/${c.words[1]}`}</span>`;
+    if (!has) li.classList.add("pending");
+    li.addEventListener("mouseenter", () => { state.contrastFocus = c; drawChart(); });
+    li.addEventListener("mouseleave", () => { state.contrastFocus = null; drawChart(); });
+    ul.appendChild(li);
+  }
+}
+
+// hovered pair: the natives' two vowels (green, dashed) and the player's (their colour), each joined
+function drawContrastFocus(svg, x, y) {
+  const c = state.contrastFocus;
+  if (!c) return;
+  const pairs = [[c.native, "native", "natives"]];
+  if (c.mine) pairs.push([c.mine, c.color, "you"]);
+  for (const [[a, b], cls, who] of pairs) {
+    el("line", { class: `contrast-line ${cls}`, x1: x(a[1]), y1: y(a[0]), x2: x(b[1]), y2: y(b[0]) }, svg);
+    for (const [p, ipa] of [[a, c.ipa_a], [b, c.ipa_b]]) {
+      el("circle", { class: `contrast-pt ${cls}`, cx: x(p[1]), cy: y(p[0]), r: 9 }, svg);
+      // natives' labels to the right of their circle, the player's to the left: they often sit close
+      const left = who === "you";
+      el("text", { class: `contrast-label ${cls}`, x: x(p[1]) + (left ? -13 : 13), y: y(p[0]) + 4,
+        "text-anchor": left ? "end" : "start" }, svg).textContent = `${who} /${ipa}/`;
+    }
+  }
+}
+
+$("contrasts-card").open = localStorage.getItem(CONTRASTS_OPEN_KEY) === "1";
+$("contrasts-card").addEventListener("toggle", (e) => localStorage.setItem(CONTRASTS_OPEN_KEY, e.target.open ? "1" : "0"));
 
 // ---------- strictness (app-wide; scores and bests are kept per level) ----------
 
@@ -702,4 +765,4 @@ $("strictness").addEventListener("change", async (e) => {
   await loadTargets(); // clears the result and the model reading (scored at the old level), redraws
 });
 
-loadSettings().then(loadPlayers).then(loadTargets);
+loadSettings().then(loadPlayers).then(loadTargets).then(loadContrasts);

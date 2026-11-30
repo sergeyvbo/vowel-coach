@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import parselmouth
 
-from . import aligner, audio, formants, players, scoring, settings
+from . import aligner, audio, contrast, formants, players, scoring, settings
 from .sentences import get_sentence, pick_sentence
 from .vowels import MAX_FORMANT_HZ, PLAUSIBLE_HZ, get_target, get_targets, plausible
 
@@ -224,10 +224,21 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
     except ValueError as e:
         raise HTTPException(422, str(e))
     stats, new_best, new_sentence_best = players.record_score(
-        player.id, sent.vowel, r["score"], r.pop("lengths"), sent.id, wav, r["strictness"])
+        player.id, sent.vowel, r["score"], r.pop("lengths"), sent.id, wav, r["strictness"],
+        [(p["f1"], p["f2"]) for p in r["points"]])
     return {**r, "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
             "new_best": new_best, "new_sentence_best": new_sentence_best,
             "sentence_best": players.get_player(player.id).board(r["strictness"]).sentence_best.get(sent.id)}
+
+
+@app.get("/api/players/{player_id}/contrasts")
+def player_contrasts(player_id: str):
+    """Does the player keep commonly confused vowels apart? From their own recent words (app/contrast.py)."""
+    try:
+        p = players.get_player(player_id)
+    except KeyError:
+        raise HTTPException(404, "Unknown player")
+    return contrast.player_contrasts(p.formants, p.voice)
 
 
 @app.get("/api/players/{player_id}/recordings/{sentence_id}")

@@ -44,6 +44,18 @@ Scores at different levels aren't comparable, so attempts, bests and best record
 switching shows that level's high scores, and switching back brings the others back. (Scores from before
 the sentence-level targets were reset on 30 Nov 2026; the old file and recordings are in `data/archive/`.)
 
+**Vowel contrasts** (card under the panel; click to open) check whether a player keeps six commonly
+confused pairs apart — /i/–/ɪ/ sheep–ship, /ɪ/–/ɛ/ bit–bet, /ɛ/–/æ/ bed–bad, /æ/–/ɑ/ cat–cot, /ɑ/–/ʌ/ cot–cut,
+/u/–/ʊ/ pool–pull. It compares the player with *themselves*, not with fixed targets: the gap between their
+own two vowels (their last 30 words of each, any sentence, any strictness), measured along the natives'
+direction as a share of the natives' gap, in log Hz, so a bigger or smaller voice doesn't matter and an
+accent's overall shift doesn't either — only whether the vowels are distinct. 1.0× = as far apart as native
+readers, 0 = merged, below 0 = the wrong way round. Colours come from native readers measured from as few
+words as a player starts with (5 of each): green = what 85 % of them reach, yellow = 95 %
+(`scripts/calibrate_sentences.py`, stored in `app/sentence_targets.json` "contrasts"; /u/–/ʊ/ rests on only
+6 speakers — few corpus words qualify for /u/). Needs 3 words of each vowel. Hovering a pair draws both
+vowels on the chart: the natives' in green, the player's in the pair's colour.
+
 ## Run
 
 ```powershell
@@ -82,7 +94,7 @@ Analyze a file without the UI:
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m unittest            # 68 tests, a few seconds (pytest works too, if installed)
+.venv\Scripts\python -m unittest            # 74 tests, a few seconds (pytest works too, if installed)
 $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that load wav2vec2
 ```
 
@@ -92,6 +104,7 @@ $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that lo
 - `test_calibrate_sentences`: which corpus words count as targets, speaker-balanced fitting.
 - `test_scoring`, `test_sentences`: targets, plausibility limits, z / score / colour / hints, glide,
   r-colour and length checks; the sentence bank, spelling rules (voiced/voiceless, syllables).
+- `test_contrast`: the contrast ratio (native-like 1, merged 0, voice size cancels out), colours, history.
 - `test_settings`: the strictness levels (ordered spreads, persisted, targets follow the setting).
 - `test_players`, `test_api`: profiles, best scores kept per strictness, best recordings (replaced only
   by a higher score, deleted with the player), merging, request validation, and that every sentence has its
@@ -123,6 +136,7 @@ browser mic ──raw PCM──▶ WAV ──▶ POST /api/analyze
 | `scripts/calibrate.py` | Measurement / aligner calibration against the Hillenbrand recordings (see below) |
 | `app/players.py` | Player profiles, per-vowel high scores, recent vowel lengths (JSON file, atomic writes) |
 | `app/sentences.py` | Sentence bank; mark vowel letters with `[ ]`, e.g. `P[a]t's c[a]t` |
+| `app/contrast.py` | Vowel contrasts from the player's own recent formants |
 | `app/scoring.py` | All thresholds (ellipse size, color cut-offs, score curve) |
 | `static/` | Vanilla JS UI: SVG chart, AudioWorklet recorder, WAV encoder |
 | `static/audio/` | Model readings: best-of-N takes (`scripts/make_audio.py`, `chatterbox_takes.py`, `score_takes.py`) |

@@ -1136,5 +1136,73 @@
         "rho": 0.139
       }
     }
+  },
+  "contrasts": {
+    "pairs": [
+      [
+        "i",
+        "ih"
+      ],
+      [
+        "ih",
+        "eh"
+      ],
+      [
+        "eh",
+        "ae"
+      ],
+      [
+        "ae",
+        "aa"
+      ],
+      [
+        "aa",
+        "ah"
+      ],
+      [
+        "uw",
+        "uh"
+      ]
+    ],
+    "min_words": 3,
+    "calibrated_words": 5,
+    "thresholds": {
+      "i-ih": {
+        "green": 0.646,
+        "yellow": 0.447,
+        "median": 0.982,
+        "speakers": 71
+      },
+      "ih-eh": {
+        "green": 0.615,
+        "yellow": 0.385,
+        "median": 0.967,
+        "speakers": 71
+      },
+      "eh-ae": {
+        "green": 0.509,
+        "yellow": 0.209,
+        "median": 0.947,
+        "speakers": 67
+      },
+      "ae-aa": {
+        "green": 0.661,
+        "yellow": 0.503,
+        "median": 0.984,
+        "speakers": 38
+      },
+      "aa-ah": {
+        "green": 0.484,
+        "yellow": 0.094,
+        "median": 1.017,
+        "speakers": 40
+      },
+      "uw-uh": {
+        "green": 0.335,
+        "yellow": 0.135,
+        "median": 0.968,
+        "speakers": 6
+      }
+    }
   }
 }
