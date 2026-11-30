@@ -45,14 +45,16 @@ def measure_full(sound: parselmouth.Sound, start: float, end: float, max_formant
     if end <= start:
         return None
 
+    # the glide window stays inside [start, end] (widened short ones are shifted back in): the analysed
+    # part -- and with it Praat's frame grid, hence the dot -- must not depend on it
+    g_start, g_end = max(g_start, start), min(g_end, end)
     if g_end - g_start < MIN_WINDOW_SEC:
-        g_mid = (g_start + g_end) / 2
-        g_start, g_end = g_mid - MIN_WINDOW_SEC / 2, g_mid + MIN_WINDOW_SEC / 2
-    g_start, g_end = max(g_start, 0.0), min(g_end, sound.duration)
+        g_len = min(MIN_WINDOW_SEC, end - start)
+        g_start = min(max(start, (g_start + g_end - g_len) / 2), end - g_len)
+        g_end = g_start + g_len
 
     pad = 0.05  # analysis context around the segment
-    lo, hi = min(start, g_start), max(end, g_end)
-    part = sound.extract_part(from_time=max(0.0, lo - pad), to_time=min(sound.duration, hi + pad),
+    part = sound.extract_part(from_time=max(0.0, start - pad), to_time=min(sound.duration, end + pad),
                               preserve_times=True)
     formant = part.to_formant_burg(time_step=0.005, max_number_of_formants=5,
                                    maximum_formant=max_formant, window_length=0.025)

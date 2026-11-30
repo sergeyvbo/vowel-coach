@@ -66,6 +66,24 @@ Analyze a file without the UI:
 .venv\Scripts\python -m scripts.analyze_file take.wav ae-1 man
 ```
 
+## Tests
+
+```powershell
+.venv\Scripts\python -m unittest            # 54 tests, a few seconds (pytest works too, if installed)
+$env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that load wav2vec2
+```
+
+- `test_formants`: synthetic vowels with known formants (`tests/synth.py`) -- measurement accuracy,
+  glide direction, glide ends kept out of a quiet neighbouring sound, nucleus detection.
+- `test_scoring`, `test_sentences`: targets, plausibility limits, z / score / colour / hints, glide,
+  r-colour and length checks; the sentence bank, spelling rules (voiced/voiceless, syllables).
+- `test_players`, `test_api`: profiles, best scores, best recordings (replaced only by a higher
+  score, deleted with the player), merging, request validation, and that every sentence has its
+  readings. Player data goes to a temporary folder, never `data/`.
+- `test_readings` (slow): end to end on the shipped readings -- the scores must equal
+  `static/audio/readings.json`. If a change to alignment / measurement / scoring moves them on
+  purpose, re-score readings.json; if it moves them by accident, this is where you find out.
+
 ## How it works
 
 ```
