@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import parselmouth
 
-from . import aligner, audio, contrast, formants, players, reduction, scoring, settings, voicing
+from . import aligner, audio, contrast, formants, players, reduction, scoring, settings, voicing, vowelmap
 from .sentences import get_sentence, pick_sentence
 from .vowels import MAX_FORMANT_HZ, PLAUSIBLE_HZ, get_target, get_targets, plausible
 
@@ -252,6 +252,16 @@ def player_contrasts(player_id: str):
     if voicing.NORMS:
         rows.append(voicing.player_row(p.voicing))
     return rows
+
+
+@app.get("/api/players/{player_id}/vowel-map")
+def player_vowel_map(player_id: str):
+    """Where the player's vowels sit on average vs. the native targets (app/vowelmap.py)."""
+    try:
+        p = players.get_player(player_id)
+    except KeyError:
+        raise HTTPException(404, "Unknown player")
+    return vowelmap.player_map(p.formants, p.voice)
 
 
 @app.get("/api/players/{player_id}/recordings/{sentence_id}")

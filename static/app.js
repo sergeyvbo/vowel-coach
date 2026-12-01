@@ -8,7 +8,7 @@ const PLAYER_KEY = "vowelCoach.playerId";
 
 // history: player id -> vowel id -> results, newest first (index = how many attempts ago)
 const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {}, reading: null,
-  strictness: null, contrasts: [], contrastFocus: null };
+  strictness: null, contrasts: [], contrastFocus: null, vowelMap: null, showMap: localStorage.getItem("vowelCoach.showMap") === "1" };
 // reading: analysis of the model reading (▶ Listen) of the current sentence, drawn as blue dots
 
 // the wide diphthongs /aɪ aʊ ɔɪ/: their middle points sit among /ʌ ɑ æ/ (what tells them apart is the
@@ -31,6 +31,7 @@ function ranges() {
   }
   for (const r of [...attempts(), ...(state.reading ? [state.reading] : [])])
     for (const p of r.points) { f1s.push(p.f1); f2s.push(p.f2); }
+  for (const v of mapShown()) { f1s.push(v.f1); f2s.push(v.f2); }
   // never zoom out beyond plausible vowel formants (the server drops measurements outside them)
   const lim = state.targets[0]?.limits || { f1: [0, Infinity], f2: [0, Infinity] };
   const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
@@ -155,6 +156,7 @@ function drawChart() {
     hoverDot(c, p, 0, "model reading");
   }
 
+  drawVowelMap(svg, x, y);
   drawContrastFocus(svg, x, y);
 
   // user's points: oldest first so the latest attempt is drawn on top
@@ -209,14 +211,18 @@ function drawTrapezoid(svg, x, y) {
 }
 
 function showTip(circle, p, age = 0, label = null) {
-  const tip = $("tooltip"), wrap = circle.closest(".chart-wrap").getBoundingClientRect();
-  const b = circle.getBoundingClientRect();
   const when = label || (age === 0 ? "latest" : age === 1 ? "1 attempt ago" : `${age} attempts ago`);
   let extra = "";
   if (p.glide) extra = `<br>glide ${Math.round(100 * p.glide.ratio)}% of native`;
   if (p.length_ms) extra += `<br>vowel ${p.length_ms} ms`;
   if (p.rhotic) extra += `<br>F3 ${p.rhotic.f3} Hz (natives ~${p.rhotic.native} or lower)`;
-  tip.innerHTML = `<b>${esc(p.word)}</b> · ${p.score}/100 · ${when}<br>F1 ${p.f1} Hz · F2 ${p.f2} Hz${extra}`;
+  tipAt(circle, `<b>${esc(p.word)}</b> · ${p.score}/100 · ${when}<br>F1 ${p.f1} Hz · F2 ${p.f2} Hz${extra}`);
+}
+
+function tipAt(shape, html) {
+  const tip = $("tooltip"), wrap = shape.closest(".chart-wrap").getBoundingClientRect();
+  const b = shape.getBoundingClientRect();
+  tip.innerHTML = html;
   tip.style.left = `${b.left + b.width / 2 - wrap.left}px`;
   tip.style.top = `${b.top - wrap.top}px`;
   tip.hidden = false;
@@ -736,6 +742,7 @@ for (const t of document.querySelectorAll('#panel [role="tab"]')) {
 }
 
 async function loadContrasts() {
+  loadVowelMap();
   const tab = $("tab-contrasts");
   if (!state.player) {
     tab.hidden = true; state.contrasts = [];
@@ -791,6 +798,63 @@ function drawContrastFocus(svg, x, y) {
       el("text", { class: `contrast-label ${cls}`, x: x(p[1]) + (left ? -13 : 13), y: y(p[0]) + 4,
         "text-anchor": left ? "end" : "start" }, svg).textContent = `${who} /${ipa}/`;
     }
+  }
+}
+
+// ---------- the player's vowel map (app/vowelmap.py): each vowel's average vs. the native target ----------
+
+const mapShown = () => (state.showMap && state.vowelMap?.vowels.filter((v) => v.score != null)) || [];
+
+async function loadVowelMap() {
+  const id = state.player?.id;
+  const res = id ? await fetch(`/api/players/${id}/vowel-map`) : null;
+  if (id !== state.player?.id) return; // switched player meanwhile
+  state.vowelMap = res?.ok ? await res.json() : null;
+  renderMapControls();
+  drawChart();
+}
+
+function renderMapControls() {
+  const m = state.vowelMap;
+  $("map-controls").hidden = !m;
+  $("show-map").checked = state.showMap;
+  const n = m ? m.vowels.filter((v) => v.score != null).length : 0;
+  $("show-map").nextElementSibling.textContent = `My vowel map (${n}/${m?.vowels.length || 0})`;
+  const w = m?.weakest, t = w && state.targets.find((x) => x.id === w.id);
+  const btn = $("practise-weakest");
+  btn.hidden = !t;
+  if (t) { btn.textContent = `Practise /${t.ipa}/`; btn.title = w.reason; }
+}
+
+$("show-map").addEventListener("change", (e) => {
+  state.showMap = e.target.checked;
+  localStorage.setItem("vowelCoach.showMap", state.showMap ? "1" : "0");
+  hideTip();
+  drawChart();
+});
+$("practise-weakest").addEventListener("click", () => {
+  const t = state.targets.find((x) => x.id === state.vowelMap?.weakest?.id);
+  if (t && !rec) selectVowel(t);
+});
+
+// a dashed line from the native target to the player's average, which is a diamond in its score colour
+function drawVowelMap(svg, x, y) {
+  const targets = Object.fromEntries(state.targets.map((t) => [t.id, t]));
+  for (const v of mapShown()) {
+    const t = targets[v.id];
+    if (!t) continue;
+    const px = x(v.f2), py = y(v.f1), sel = state.selected?.id === v.id;
+    const g = el("g", { class: `map ${v.color}${sel ? " selected" : ""}` }, svg);
+    el("line", { class: "map-line", x1: x(t.f2), y1: y(t.f1), x2: px, y2: py }, g);
+    const d = el("rect", { class: "map-pt", x: px - 5, y: py - 5, width: 10, height: 10,
+      transform: `rotate(45 ${px} ${py})` }, g);
+    el("text", { class: "map-label", x: px + 10, y: py - 8 }, g).textContent = v.ipa;
+    const hint = v.hint === "On target." ? "On target." : esc(v.hint);
+    d.addEventListener("mouseenter", () => tipAt(d,
+      `<b>Your /${esc(v.ipa)}/</b> · ${v.score}/100 · average of ${v.words} words` +
+      `<br>F1 ${v.f1} Hz · F2 ${v.f2} Hz (native ${v.native[0]} · ${v.native[1]})<br>${hint}`));
+    d.addEventListener("mouseleave", hideTip);
+    d.addEventListener("click", () => { if (!rec) selectVowel(t); });
   }
 }
 
@@ -858,6 +922,7 @@ $("strictness").addEventListener("change", async (e) => {
   stopPlayback();
   await syncStrictness(level);
   await loadTargets(); // clears the result and the model reading (scored at the old level), redraws
+  loadVowelMap(); // coloured against the new level's targets
 });
 
 loadSettings().then(loadPlayers).then(loadTargets).then(loadContrasts);

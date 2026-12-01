@@ -56,6 +56,16 @@ words as a player starts with (5 of each): green = what 85 % of them reach, yell
 6 speakers — few corpus words qualify for /u/). Needs 3 words of each vowel. Hovering a pair draws both
 vowels on the chart: the natives' in green, the player's in the pair's colour.
 
+**My vowel map** (the checkbox next to "Clear chart") draws where each of the player's vowels sits on
+average: a diamond at the average of their last 30 words of it (any sentence, any strictness; shown from 5
+words), joined by a dotted line to the native target and coloured by the same distance as a word's dot.
+Hover a diamond for the numbers and which way to move. An average is steadier than one word, so it lands
+nearer the target: held-out native readers (LibriSpeech test-clean) score 87 at balanced from 5 words and
+89 from 10, with 86–89 % of their vowels green (per word: ~73). A vowel said as its neighbour is mostly
+caught (native /i/ placed as /ɪ/: 6–15 % green), but not always where targets are close (/ɑ/ as /ʌ/:
+~45–50 % green); the Vowel contrasts tab measures those pairs directly. **Practise /x/** next to it picks
+the furthest-off vowel; when all are green, the vowel still missing from the map.
+
 **Weak syllables.** Natives say the unstressed vowels of a sentence — "the", "a", "to", "of", "and",
 the "-et" of "basket", the "a-" of "alone" — as a short, weak "uh"; giving every syllable a full vowel
 is one of the clearest marks of an accent. The sentence shows these words with a dotted underline
@@ -132,7 +142,7 @@ Analyze a file without the UI:
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m unittest            # 90 tests, a few seconds (pytest works too, if installed)
+.venv\Scripts\python -m unittest            # 94 tests, a few seconds (pytest works too, if installed)
 $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that load wav2vec2
 ```
 
@@ -144,6 +154,7 @@ $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that lo
   r-colour and length checks; the sentence bank, spelling rules (voiced/voiceless, syllables).
 - `test_reduction`: which vowels count as unstressed, the length score, the check on synthetic speech.
 - `test_voicing`: voiced/voiceless endings from the dictionary, the within-vowel comparison, the meter, history.
+- `test_vowelmap`: averages, colours, the 5-word minimum, which vowel to practise next, the endpoint.
 - `test_contrast`: the contrast ratio (native-like 1, merged 0, voice size cancels out), colours, history.
 - `test_settings`: the strictness levels (ordered spreads, persisted, targets follow the setting).
 - `test_players`, `test_api`: profiles, best scores kept per strictness, best recordings (replaced only
@@ -179,6 +190,7 @@ browser mic ──raw PCM──▶ WAV ──▶ POST /api/analyze
 | `app/reduction.py`, `app/reduced_vowels.json` | Weak-syllable check; each sentence's unstressed vowels (generated) |
 | `app/voicing.py`, `app/word_codas.json` | Vowel length before voiced / voiceless endings; each sentence's endings (generated) |
 | `app/contrast.py` | Vowel contrasts from the player's own recent formants |
+| `app/vowelmap.py` | The player's vowel map: each vowel's average vs. the target, what to practise next |
 | `app/scoring.py` | All thresholds (ellipse size, color cut-offs, score curve) |
 | `static/` | Vanilla JS UI: SVG chart, AudioWorklet recorder, WAV encoder |
 | `static/audio/` | Model readings: best-of-N takes (`scripts/make_audio.py`, `chatterbox_takes.py`, `score_takes.py`) |

@@ -207,6 +207,17 @@ h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
 #chart .glide.model.hl { opacity: 1; stroke-width: 2; }
 
 /* vowel contrasts: XP-style segmented meters in the score colour */
+/* the player's vowel map */
+#map-controls { display: inline-flex; align-items: center; gap: 8px; }
+#map-controls[hidden] { display: none; }
+#chart .map-line { stroke-width: 1.5; stroke-dasharray: 2 3; }
+#chart .map-pt { stroke: #000; stroke-width: 1; fill-opacity: .7; cursor: pointer; }
+#chart .map-label { font-size: 12px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+#chart .map.green .map-line { stroke: var(--green); } #chart .map.green .map-pt { fill: var(--green); } #chart .map.green .map-label { fill: #1f7a44; }
+#chart .map.yellow .map-line { stroke: #b48c00; } #chart .map.yellow .map-pt { fill: var(--yellow); } #chart .map.yellow .map-label { fill: #8a6d00; }
+#chart .map.red .map-line { stroke: var(--red); } #chart .map.red .map-pt { fill: var(--red); } #chart .map.red .map-label { fill: #b02a2a; }
+#chart .map.selected .map-pt { stroke-width: 2.5; }
+#chart .map-pt:hover { stroke-width: 2.5; }
 #contrasts { list-style: none; padding: 0; margin: 4px 0; }
 #contrasts li { display: grid; grid-template-columns: 4.6em 7em 1fr 3.4em; gap: 8px; align-items: center; padding: 2px 4px; cursor: default; }
 #contrasts li:hover { background: #e8f0fb; }
