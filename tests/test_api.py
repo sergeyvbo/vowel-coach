@@ -35,7 +35,7 @@ def status(fn, *args, **kw) -> int:
 class Reference(unittest.TestCase):
     def test_vowels(self):
         vs = main.vowels("woman")
-        self.assertEqual(len(vs), 12)
+        self.assertEqual(len(vs), 15)
         self.assertEqual(vs[0]["limits"]["f1"], [220.0, 1250.0])
         self.assertEqual(status(main.vowels, "robot"), 400)
 

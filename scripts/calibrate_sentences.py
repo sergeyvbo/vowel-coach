@@ -42,7 +42,9 @@ REDUCED_JSON = ROOT / "app" / "reduced_vowels.json"
 CODAS_JSON = ROOT / "app" / "word_codas.json"
 
 ARPA = {"IY": "i", "IH": "ih", "EY": "ey", "EH": "eh", "AE": "ae", "AA": "aa", "AO": "ao",
-        "OW": "ow", "UH": "uh", "UW": "uw", "AH": "ah", "ER": "er"}
+        "OW": "ow", "UH": "uh", "UW": "uw", "AH": "ah", "ER": "er", "AY": "ay", "AW": "aw", "OY": "oy"}
+# the wide diphthongs PRICE, MOUTH, CHOICE: not in Hillenbrand's recordings (see pseudo_h95)
+DIPHTHONGS = ("ay", "aw", "oy")
 ARPA_VOWELS = {"IY", "IH", "EY", "EH", "AE", "AA", "AO", "OW", "UH", "UW", "AH", "ER", "AY", "AW", "OY"}
 CORONAL = {"T", "D", "S", "Z", "N", "L", "R", "CH", "JH", "SH", "ZH", "Y", "TH", "DH"}
 NASAL = {"N", "M", "NG"}
@@ -55,7 +57,7 @@ would shall should can could may might must not no yes it its it's he him his sh
 you your yours they them their theirs i me my mine one ones some any all each both such own same just
 very too also oh ah well now still yet ever even let get got said says say""".split())
 
-GLIDE_VOWELS = ("ey", "ow")
+GLIDE_VOWELS = ("ey", "ow", "ay", "aw", "oy")
 # Spread of the targets = this x the Hillenbrand (isolated-word, between-speaker) spread, not the full
 # token spread of natives in sentences: connected-speech vowels overlap their neighbours so much that
 # targets wide enough for nearly every native token also pass most vowel substitutions. Held-out
@@ -91,6 +93,10 @@ def vowel_span(letters: str, vowel: str) -> tuple[int, int] | None:
     # "qu": the u is a consonant (quiz)
     groups = [(a + 1, b) if letters[a] == "U" and a > 0 and letters[a - 1] == "Q" else (a, b) for a, b in groups]
     groups = [(a, b) for a, b in groups if b > a]
+    # PRICE spelled with y alone: my, fly, sky, try (the y is the vowel)
+    if vowel == "ay" and not groups and letters.rstrip("S").endswith("Y"):
+        i = letters.rindex("Y")
+        groups = [(i, i + 1)]
     # silent final e: cake, cakes, baked, Kate's
     if len(groups) == 2 and letters[groups[1][0]:groups[1][1]] == "E" and \
             re.fullmatch(r"[SD]?'?S?", letters[groups[1][1]:]):
@@ -298,7 +304,11 @@ def _measure(utt: dict) -> list[dict]:
     group, last = utt["group"], len(sent.words) - 1
     nuclei = [formants.refine_bounds(snd, s.start, s.end, scoring.LENGTH_REFINE_DB) for s in al.segments]
     durs = [b - a for a, b in nuclei]
-    rate = (al.speech_sec - sum(durs)) / sent.syllables
+    # the wide diphthongs (added later) stay out of the yardsticks, as before they were targets: the rate
+    # (time per syllable outside the scored vowels) and the unstressed vowels' reference -- so adding them
+    # left every other vowel's lengths and the reduction norms exactly as they were
+    mono = [vowels[s.word_index] not in DIPHTHONGS for s in al.segments]
+    rate = (al.speech_sec - sum(d for d, m in zip(durs, mono) if m)) / sent.syllables
     out = []
     for seg, dur, (n0, n1) in zip(al.segments, durs, nuclei):  # same steps as app.main.score_take
         if seg.confidence < scoring.MIN_CONFIDENCE:
@@ -324,7 +334,7 @@ def _measure(utt: dict) -> list[dict]:
                     "raw_dur": round(seg.end - seg.start, 3)})
     # unstressed vowels: length relative to the sentence's stressed target vowels (aligner intervals,
     # both), and quality -- as app/reduction.py measures a player
-    ref = [s.end - s.start for s in al.segments if s.confidence >= scoring.MIN_CONFIDENCE]
+    ref = [s.end - s.start for s, m in zip(al.segments, mono) if m and s.confidence >= scoring.MIN_CONFIDENCE]
     if ref:
         ref_dur = st.median(ref)
         for seg in al.reduced:
@@ -367,7 +377,9 @@ def load_tokens(kind: str = "target") -> list[dict]:
 def rhotic_index(toks: list[dict]) -> float | None:
     """median F3 of /ɝ/ / median F3 of the speaker's other vowels: ~0.7 when r-coloured, ~1 when not."""
     er = [t["f3"] for t in toks if t["vowel"] == "er" and t["f3"]]
-    other = [t["f3"] for t in toks if t["vowel"] != "er" and t["f3"]]
+    # the monophthongs and /eɪ oʊ/ only: adding /aɪ aʊ ɔɪ/ moved the baseline and changed which speakers
+    # are kept (33 -> 36 men), shifting every other vowel's targets
+    other = [t["f3"] for t in toks if t["vowel"] not in ("er", *DIPHTHONGS) and t["f3"]]
     return st.median(er) / st.median(other) if len(er) >= 5 and len(other) >= 20 else None
 
 
@@ -418,8 +430,11 @@ def fit_group(toks: list[dict], vowels: list[str]) -> dict:
     rel = defaultdict(list)
     for vs in by_spk.values():
         med = {v: st.median(xs) for v, xs in vs.items() if len(xs) >= 3}
-        if len(med) >= 10:
-            base = st.mean(med.values())
+        mono = [m for v, m in med.items() if v not in DIPHTHONGS]
+        if len(mono) >= 10:
+            # the speaker's average vowel: over the original vowels only (the long diphthongs would lower
+            # every other vowel's ratio by ~3 %); the diphthongs get their ratio to that same average
+            base = st.mean(mono)
             for v, m in med.items():
                 rel[v].append(m - base)
     for v in vowels:
@@ -470,9 +485,46 @@ def speaker_spread(kept: list[dict]) -> dict:
     return out
 
 
+def pseudo_h95(fit: dict, h95: dict) -> dict:
+    """Hillenbrand has no /aɪ aʊ ɔɪ/. Stand-ins so they go through the same steps as the other vowels:
+    per group and axis, the speakers' spread x the median Hillenbrand / speakers' ratio of the other
+    vowels (rho: the speakers'); length SD: the median of the others; means and glide: the sentence
+    fit itself (so the isolated -> sentence change is 1). Children: the adults x the mean
+    Hillenbrand child / adult formant ratio, glide shown but not scored (as for /eɪ oʊ/)."""
+    out = {g: dict(by_v) for g, by_v in h95.items()}
+    adults = ("man", "woman")
+    for g in adults:
+        have = [v for v in fit[g] if v in h95[g]]
+        k = {ax: st.median(h95[g][v][ax] / fit[g][v]["speaker_spread"][ax] for v in have) for ax in ("sd_f1", "sd_f2")}
+        for v in fit[g]:
+            if v in h95[g]:
+                continue
+            spk, d = fit[g][v]["speaker_spread"], fit[g][v]
+            out[g][v] = {"f1": d["f1"], "f2": d["f2"], "sd_f1": round(spk["sd_f1"] * k["sd_f1"], 1),
+                         "sd_f2": round(spk["sd_f2"] * k["sd_f2"], 1), "rho": spk["rho"],
+                         "sd_log_dur": round(st.median(h95[g][u]["sd_log_dur"] for u in have), 3),
+                         "pseudo": True, **({"glide": d["glide"]} if "glide" in d else {})}
+    r = {ax: st.mean(h95["child"][v][ax] / st.mean(h95[g][v][ax] for g in adults) for v in h95["child"])
+         for ax in ("f1", "f2")}
+    for v in fit["man"]:
+        if v in h95["child"]:
+            continue
+        a = lambda key: st.mean(out[g][v][key] for g in adults)  # noqa: E731
+        c = {"f1": round(a("f1") * r["f1"]), "f2": round(a("f2") * r["f2"]), "sd_f1": round(a("sd_f1") * r["f1"], 1),
+             "sd_f2": round(a("sd_f2") * r["f2"], 1), "rho": round(a("rho"), 3), "n": 0,
+             "sd_log_dur": round(a("sd_log_dur"), 3), "pseudo": True}
+        if "glide" in out["man"][v]:
+            c["glide"] = {"d1": round(st.mean(out[g][v]["glide"]["d1"] for g in adults) * r["f1"]),
+                          "d2": round(st.mean(out[g][v]["glide"]["d2"] for g in adults) * r["f2"]),
+                          "sd": out["man"][v]["glide"]["sd"], "scored": False}
+        out["child"][v] = c
+    return out
+
+
 def make_spreads(fit: dict, h95: dict) -> dict:
     """Sentence means, with the three spreads (strictness levels, see SPREADS) per vowel under
     "spread"; the top-level sd_f1 / sd_f2 / rho / f3.sd are the default level's."""
+    h95 = pseudo_h95(fit, h95)
     out = {}
     for g, by_v in fit.items():
         out[g] = {}
@@ -565,7 +617,9 @@ def screen(toks: list[dict], threshold: float) -> tuple[list[dict], dict]:
     for t in toks:
         by_spk[t["speaker"]].append(t)
     idx = {s: rhotic_index(ts) for s, ts in by_spk.items()}
-    keep = {s for s, r in idx.items() if r is not None and r <= threshold and len(by_spk[s]) >= 100}
+    # >= 100 tokens of the original vowels (the diphthongs would let 5 more speakers in)
+    keep = {s for s, r in idx.items() if r is not None and r <= threshold
+            and sum(t["vowel"] not in DIPHTHONGS for t in by_spk[s]) >= 100}
     return [t for t in toks if t["speaker"] in keep], idx
 
 
@@ -779,7 +833,8 @@ def cmd_stats(a):
     print("substitutions = the same tokens scored against a confusable vowel (/ɪ/ for /i/, /ɛ/ for /æ/ ...):")
     print(f"{'targets':22}{'natives':>9}{'green':>7}{'substitutions':>15}{'green':>7}")
     for name, tg in [("isolated words (h95)", h95)] + [(lv, at_level(fit, lv)) for lv in SPREADS]:
-        nat = [s for v in native_scores(test, tg).values() for s in v]
+        test_v = [t for t in test if t["vowel"] in tg[t["group"]]]  # h95: no diphthongs /aɪ aʊ ɔɪ/
+        nat = [s for v in native_scores(test_v, tg).values() for s in v]
         err = []
         for x, y in SUBSTITUTIONS:
             err += [s for v in native_scores([dict(t, vowel=y) for t in test if t["vowel"] == x], tg).values()
@@ -798,7 +853,8 @@ def cmd_stats(a):
     if a.dry_run:
         return
     out = make_spreads({g: fit_group([t for t in kept if t["group"] == g], vowels) for g in ("man", "woman")}, h95)
-    out["child"] = child_from_adults(h95, out)
+    out["child"] = child_from_adults(pseudo_h95(
+        {g: fit_group([t for t in kept if t["group"] == g], vowels) for g in ("man", "woman")}, h95), out)
     meta = {"source": "native read sentences measured by this app's pipeline (wav2vec2 alignment, Praat median "
                       "over the middle 40% of the aligned vowel; glide = 20% -> 80% of the vowel nucleus): "
                       "LibriSpeech dev-clean + test-clean (CC BY 4.0), rhotic speakers only, and CMU ARCTIC "
@@ -848,7 +904,7 @@ def cmd_stats(a):
                                     "voicing": voicing}, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nwrote {OUT_JSON.relative_to(ROOT)}")
     print(f"{'':6}{'man: Hillenbrand -> sentences':>44}{'woman':>40}")
-    for v in vowels:
+    for v in [v for v in vowels if v in h95["man"]]:
         print(f"{v:6}" + "".join(
             f"   {h95[g][v]['f1']:4}/{h95[g][v]['f2']:4} -> {out[g][v]['f1']:4}/{out[g][v]['f2']:4}"
             f" ±{out[g][v]['sd_f1']:3.0f}/{out[g][v]['sd_f2']:3.0f} n={out[g][v]['n']:2}"

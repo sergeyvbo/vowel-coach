@@ -11,6 +11,11 @@ const state = { players: [], player: null, targets: [], selected: null, sentence
   strictness: null, contrasts: [], contrastFocus: null };
 // reading: analysis of the model reading (▶ Listen) of the current sentence, drawn as blue dots
 
+// the wide diphthongs /aɪ aʊ ɔɪ/: their middle points sit among /ʌ ɑ æ/ (what tells them apart is the
+// glide), so their faint ellipses are left out -- drawn only when selected
+const WIDE = new Set(["ay", "aw", "oy"]);
+const DIPHTHONGS = ["ey", "ow", "ay", "aw", "oy"]; // placed last on the chart; grouped at the end of the row above it
+
 const voice = () => state.player?.voice || "man";
 const attempts = () => (state.player && state.selected && state.history[state.player.id]?.[state.selected.id]) || [];
 
@@ -82,6 +87,7 @@ function drawChart() {
   // (F1, F2) = mean + k * L * (cos a, sin a), L = Cholesky factor of the covariance.
   for (const t of state.targets) {
     const sel = state.selected && t.id === state.selected.id;
+    if (WIDE.has(t.id) && !sel) continue;
     const k = t.ellipse_z, r = t.rho || 0, q = Math.sqrt(1 - r * r);
     const pts = [];
     for (let i = 0; i < 64; i++) {
@@ -101,16 +107,42 @@ function drawChart() {
       .appendChild(el("title")).textContent = "Average native glide (start → end of the vowel)";
   }
 
-  // clickable vowel symbols
-  for (const t of state.targets) {
-    const g = el("g", { class: "vowel" + (state.selected?.id === t.id ? " selected" : ""), tabindex: 0,
-      role: "button", "aria-label": `${t.ipa} as in ${t.keyword}` }, svg);
-    el("circle", { cx: x(t.f2), cy: y(t.f1), r: 18 }, g);
-    el("text", { x: x(t.f2), y: y(t.f1) }, g).textContent = t.ipa;
+  // clickable vowel symbols: every vowel at its target point; a symbol that would cover one already placed
+  // (/aɪ/ and /aʊ/ share a spot, next to /ʌ/) is nudged aside, with a thin line back to its true point.
+  // All of them are also in a row above the plot (below): the easy way to find one.
+  const symbol = (t, cx, cy, r, extra = "") => {
+    const g = el("g", { class: "vowel" + (state.selected?.id === t.id ? " selected" : "") + extra,
+      tabindex: 0, role: "button", "aria-label": `${t.ipa} as in ${t.keyword}` }, svg);
+    el("circle", { cx, cy, r }, g);
+    el("text", { x: cx, y: cy }, g).textContent = t.ipa;
     el("title", {}, g).textContent = `${t.ipa} — ${t.keyword} (“${t.example}”)`;
     g.addEventListener("click", () => selectVowel(t));
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") selectVowel(t); });
+  };
+  const placed = [];
+  const free = (px, py) => placed.every(([qx, qy]) => Math.hypot(px - qx, py - qy) >= 30);
+  // monophthongs first (so they move least; /ɝ/ and /ʊ/ can still collide), then /eɪ oʊ/, then /aɪ aʊ ɔɪ/
+  const order = [...state.targets].sort((a, b) => (DIPHTHONGS.indexOf(a.id) + 1) - (DIPHTHONGS.indexOf(b.id) + 1));
+  for (const t of order) {
+    const px = x(t.f2), py = y(t.f1);
+    let pos = [px, py];
+    if (!free(px, py)) {
+      const tries = [[0, -34], [0, 34], [34, 0], [-34, 0], [28, -28], [-28, -28], [28, 28], [-28, 28],
+                     [0, -60], [0, 60], [60, 0], [-60, 0]];
+      const d = tries.find(([dx, dy]) => free(px + dx, py + dy));
+      if (d) pos = [px + d[0], py + d[1]];
+      el("line", { class: "leader", x1: px, y1: py, x2: pos[0], y2: pos[1] }, svg);
+      el("circle", { class: "leader-dot", cx: px, cy: py, r: 2.5 }, svg);
+    }
+    placed.push(pos);
+    symbol(t, pos[0], pos[1], 18);
   }
+  // every sound again in a row above the plot: the monophthongs (as listed), a gap, the diphthongs
+  const mono = state.targets.filter((t) => !DIPHTHONGS.includes(t.id));
+  const diph = DIPHTHONGS.map((id) => state.targets.find((t) => t.id === id)).filter(Boolean);
+  const step = 34, gap = 14, x0 = W - M.r - (mono.length + diph.length) * step - (diph.length ? gap : 0) + step / 2;
+  mono.forEach((t, i) => symbol(t, x0 + i * step, M.t / 2, 15, " top"));
+  diph.forEach((t, i) => symbol(t, x0 + (mono.length + i) * step + gap, M.t / 2, 15, " top"));
 
   // model reading (▶ Listen): blue, under the user's points
   // diphthongs also get a glide arrow (thin, faint, dashed; full strength when its word is hovered)

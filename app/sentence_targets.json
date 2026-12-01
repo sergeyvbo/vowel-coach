@@ -390,6 +390,117 @@
           }
         },
         "measured_sd_log_dur": 0.118
+      },
+      "ay": {
+        "f1": 673,
+        "f2": 1357,
+        "sd_f1": 54.9,
+        "sd_f2": 104.1,
+        "rho": 0.149,
+        "n": 33,
+        "n_tokens": 1282,
+        "dropped": 0.016,
+        "dur_ratio": 1.13,
+        "sd_log_dur": 0.086,
+        "glide": {
+          "d1": -54,
+          "d2": 379,
+          "sd": 0.704,
+          "n": 33,
+          "scored": true
+        },
+        "spread": {
+          "lenient": {
+            "sd_f1": 91.7,
+            "sd_f2": 179.8,
+            "rho": -0.074
+          },
+          "balanced": {
+            "sd_f1": 54.9,
+            "sd_f2": 104.1,
+            "rho": 0.149
+          },
+          "strict": {
+            "sd_f1": 53.7,
+            "sd_f2": 78.2,
+            "rho": 0.149
+          }
+        },
+        "measured_sd_log_dur": 0.115
+      },
+      "aw": {
+        "f1": 691,
+        "f2": 1367,
+        "sd_f1": 73.9,
+        "sd_f2": 166.9,
+        "rho": -0.057,
+        "n": 33,
+        "n_tokens": 321,
+        "dropped": 0.018,
+        "dur_ratio": 1.185,
+        "sd_log_dur": 0.086,
+        "glide": {
+          "d1": -16,
+          "d2": -287,
+          "sd": 0.659,
+          "n": 33,
+          "scored": true
+        },
+        "spread": {
+          "lenient": {
+            "sd_f1": 94.8,
+            "sd_f2": 174.6,
+            "rho": 0.129
+          },
+          "balanced": {
+            "sd_f1": 73.9,
+            "sd_f2": 166.9,
+            "rho": -0.057
+          },
+          "strict": {
+            "sd_f1": 72.4,
+            "sd_f2": 125.4,
+            "rho": -0.057
+          }
+        },
+        "measured_sd_log_dur": 0.136
+      },
+      "oy": {
+        "f1": 483,
+        "f2": 1011,
+        "sd_f1": 36.8,
+        "sd_f2": 150.8,
+        "rho": 0.406,
+        "n": 27,
+        "n_tokens": 189,
+        "dropped": 0.041,
+        "dur_ratio": 1.276,
+        "sd_log_dur": 0.086,
+        "glide": {
+          "d1": -12,
+          "d2": 565,
+          "sd": 0.946,
+          "n": 27,
+          "scored": true
+        },
+        "spread": {
+          "lenient": {
+            "sd_f1": 45.5,
+            "sd_f2": 173.2,
+            "rho": 0.19
+          },
+          "balanced": {
+            "sd_f1": 36.8,
+            "sd_f2": 150.8,
+            "rho": 0.406
+          },
+          "strict": {
+            "sd_f1": 36.0,
+            "sd_f2": 113.3,
+            "rho": 0.406
+          }
+        },
+        "measured_sd_log_dur": 0.112
       }
     },
     "woman": {
@@ -774,6 +885,117 @@
           }
         },
         "measured_sd_log_dur": 0.12
+      },
+      "ay": {
+        "f1": 809,
+        "f2": 1612,
+        "sd_f1": 87.8,
+        "sd_f2": 148.9,
+        "rho": 0.042,
+        "n": 38,
+        "n_tokens": 1369,
+        "dropped": 0.012,
+        "dur_ratio": 1.151,
+        "sd_log_dur": 0.088,
+        "glide": {
+          "d1": -67,
+          "d2": 410,
+          "sd": 0.744,
+          "n": 38,
+          "scored": true
+        },
+        "spread": {
+          "lenient": {
+            "sd_f1": 137.1,
+            "sd_f2": 206.8,
+            "rho": -0.175
+          },
+          "balanced": {
+            "sd_f1": 87.8,
+            "sd_f2": 148.9,
+            "rho": 0.042
+          },
+          "strict": {
+            "sd_f1": 87.8,
+            "sd_f2": 99.3,
+            "rho": 0.042
+          }
+        },
+        "measured_sd_log_dur": 0.104
+      },
+      "aw": {
+        "f1": 835,
+        "f2": 1534,
+        "sd_f1": 113.7,
+        "sd_f2": 209.9,
+        "rho": 0.281,
+        "n": 38,
+        "n_tokens": 328,
+        "dropped": 0.003,
+        "dur_ratio": 1.236,
+        "sd_log_dur": 0.088,
+        "glide": {
+          "d1": -73,
+          "d2": -349,
+          "sd": 0.799,
+          "n": 38,
+          "scored": true
+        },
+        "spread": {
+          "lenient": {
+            "sd_f1": 139.7,
+            "sd_f2": 213.8,
+            "rho": 0.298
+          },
+          "balanced": {
+            "sd_f1": 113.7,
+            "sd_f2": 209.9,
+            "rho": 0.281
+          },
+          "strict": {
+            "sd_f1": 113.7,
+            "sd_f2": 139.9,
+            "rho": 0.281
+          }
+        },
+        "measured_sd_log_dur": 0.117
+      },
+      "oy": {
+        "f1": 576,
+        "f2": 1189,
+        "sd_f1": 82.7,
+        "sd_f2": 236.5,
+        "rho": 0.288,
+        "n": 29,
+        "n_tokens": 200,
+        "dropped": 0.024,
+        "dur_ratio": 1.382,
+        "sd_log_dur": 0.088,
+        "glide": {
+          "d1": 21,
+          "d2": 787,
+          "sd": 0.512,
+          "n": 29,
+          "scored": true
+        },
+        "spread": {
+          "lenient": {
+            "sd_f1": 92.9,
+            "sd_f2": 236.5,
+            "rho": 0.162
+          },
+          "balanced": {
+            "sd_f1": 82.7,
+            "sd_f2": 236.5,
+            "rho": 0.288
+          },
+          "strict": {
+            "sd_f1": 82.7,
+            "sd_f2": 157.7,
+            "rho": 0.288
+          }
+        },
+        "measured_sd_log_dur": 0.175
       }
     },
     "child": {
@@ -1134,6 +1356,108 @@
         "sd_f1": 60.2,
         "sd_f2": 408.2,
         "rho": 0.139
+      },
+      "ay": {
+        "f1": 842,
+        "f2": 1748,
+        "n": 0,
+        "dur_ratio": 1.14,
+        "sd_log_dur": 0.087,
+        "spread": {
+          "lenient": {
+            "sd_f1": 130.9,
+            "sd_f2": 232.0,
+            "rho": -0.124
+          },
+          "balanced": {
+            "sd_f1": 81.0,
+            "sd_f2": 148.9,
+            "rho": 0.096
+          },
+          "strict": {
+            "sd_f1": 80.1,
+            "sd_f2": 105.6,
+            "rho": 0.096
+          }
+        },
+        "scaled_from_adults": true,
+        "glide": {
+          "d1": -69,
+          "d2": 464,
+          "sd": 0.704,
+          "scored": false
+        },
+        "sd_f1": 81.0,
+        "sd_f2": 148.9,
+        "rho": 0.096
+      },
+      "aw": {
+        "f1": 867,
+        "f2": 1708,
+        "n": 0,
+        "dur_ratio": 1.211,
+        "sd_log_dur": 0.087,
+        "spread": {
+          "lenient": {
+            "sd_f1": 133.9,
+            "sd_f2": 229.0,
+            "rho": 0.213
+          },
+          "balanced": {
+            "sd_f1": 106.6,
+            "sd_f2": 221.8,
+            "rho": 0.112
+          },
+          "strict": {
+            "sd_f1": 105.5,
+            "sd_f2": 157.3,
+            "rho": 0.112
+          }
+        },
+        "scaled_from_adults": true,
+        "glide": {
+          "d1": -51,
+          "d2": -374,
+          "sd": 0.659,
+          "scored": false
+        },
+        "sd_f1": 106.6,
+        "sd_f2": 221.8,
+        "rho": 0.112
+      },
+      "oy": {
+        "f1": 602,
+        "f2": 1295,
+        "n": 0,
+        "dur_ratio": 1.329,
+        "sd_log_dur": 0.087,
+        "spread": {
+          "lenient": {
+            "sd_f1": 80.1,
+            "sd_f2": 245.0,
+            "rho": 0.176
+          },
+          "balanced": {
+            "sd_f1": 67.9,
+            "sd_f2": 228.0,
+            "rho": 0.347
+          },
+          "strict": {
+            "sd_f1": 67.1,
+            "sd_f2": 161.7,
+            "rho": 0.347
+          }
+        },
+        "scaled_from_adults": true,
+        "glide": {
+          "d1": 5,
+          "d2": 796,
+          "sd": 0.946,
+          "scored": false
+        },
+        "sd_f1": 67.9,
+        "sd_f2": 228.0,
+        "rho": 0.347
       }
     }
   },
@@ -1240,16 +1564,16 @@
     },
     "scale": {
       "z_full_score": 0.485,
-      "z_zero_score": 1.736
+      "z_zero_score": 1.737
     }
   },
   "voicing": {
-    "log_ratio": 0.3249,
-    "ratio": 1.384,
-    "speaker_sd": 0.1131,
-    "speakers": 50,
+    "log_ratio": 0.3072,
+    "ratio": 1.36,
+    "speaker_sd": 0.0966,
+    "speakers": 63,
     "min_words": 10,
-    "green": 0.529,
-    "yellow": 0.137
+    "green": 0.486,
+    "yellow": 0.106
   }
 }

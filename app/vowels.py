@@ -39,6 +39,10 @@ _LABELS = {
     "uw": ("u",  "GOOSE",   "who'd"),
     "ah": ("ʌ",  "STRUT",   "hud"),
     "er": ("ɝ",  "NURSE",   "heard"),
+    # wide diphthongs (sentence targets only: Hillenbrand didn't record them)
+    "ay": ("aɪ", "PRICE",   "hide"),
+    "aw": ("aʊ", "MOUTH",   "loud"),
+    "oy": ("ɔɪ", "CHOICE",  "boy"),
 }
 
 VOICES = ("man", "woman", "child")
@@ -106,6 +110,8 @@ def get_targets(voice: str, strictness: str | None = None) -> list[VowelTarget]:
     keys = ("f1", "f2", "sd_f1", "sd_f2", "rho", "dur_ratio", "sd_log_dur", "glide", "f3")
     out = []
     for vid, labels in _LABELS.items():
+        if vid not in _DATA[voice]:  # the h95 set has no /aɪ aʊ ɔɪ/
+            continue
         d = _at_level(_DATA[voice][vid], level)
         out.append(VowelTarget(vid, *labels, **{k: d[k] for k in keys if k in d}))
     return out

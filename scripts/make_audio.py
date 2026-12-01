@@ -202,14 +202,18 @@ def cmd_export(a) -> None:
         pool = _search_pool(a.from_search)
     else:
         scores = json.loads((CANDIDATES / "scores.json").read_text(encoding="utf-8"))
-    meta = {}
+    # --only: replace just these sentences' readings, keep every other one (and its readings.json entry)
+    only = lambda sid: not a.only or any(sid.startswith(o) for o in a.only)  # noqa: E731
+    meta_file = OUT / "readings.json"
+    meta = json.loads(meta_file.read_text(encoding="utf-8")) if a.only and meta_file.exists() else {}
     for group, prefix in (("man", "am_"), ("woman", "af_")):
         d = OUT / group
         d.mkdir(parents=True, exist_ok=True)
         for old in [*d.glob("*.mp3"), *d.glob("*.flac")]:
-            old.unlink()
-        picked = {}
-        for sid in sentences():
+            if only(old.stem):
+                old.unlink()
+        picked = dict(meta.get(group, {})) if a.only else {}
+        for sid in filter(only, sentences()):
             if a.from_search:
                 takes = pool[group][sid]
                 # only takes the speech model transcribes about as well as the sentence's best take
@@ -226,10 +230,12 @@ def cmd_export(a) -> None:
             # lossless: MP3 moved the app's scores by -3..-4 on average (up to 33 on one reading)
             sf.write(d / f"{sid}.flac", audio, sr, format="FLAC", subtype="PCM_16")
             picked[sid] = info
-        meta[group] = picked
-        mean = sum(p["score"] or 0 for p in picked.values()) / len(picked)
-        print(f"{group}: {len(picked)} readings, mean score {mean:.1f} -> {d}")
-    (OUT / "readings.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
+        order = list(sentences())
+        meta[group] = dict(sorted(picked.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 1e9))
+        new = [p["score"] or 0 for sid, p in picked.items() if only(sid)]
+        print(f"{group}: {len(new)} readings exported, mean score {sum(new) / len(new):.1f} -> {d}"
+              f" ({len(picked)} in readings.json)")
+    meta_file.write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
 
 
 def main() -> None:
@@ -241,6 +247,7 @@ def main() -> None:
     e = sub.add_parser("export")
     e.add_argument("--from-search", nargs="+", metavar="DIR",
                    help="best take per sentence across these search folders, e.g. data/tts_search data/tts_search_cb")
+    e.add_argument("--only", nargs="*", help="sentence id prefixes: export just these, keep the other readings")
     s = sub.add_parser("search")
     s.add_argument("--takes", type=int, default=40, help="takes per sentence and group (adds to existing)")
     s.add_argument("--workers", type=int, default=6)

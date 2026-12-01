@@ -899,6 +899,228 @@
    "seed": 1900778766,
    "source": "data/tts_search_cb",
    "cer": 0.0
+  },
+  "ay-1": {
+   "score": 94,
+   "n": 35,
+   "voices": [
+    "am_echo",
+    "am_michael",
+    "am_puck"
+   ],
+   "weights": [
+    0.484,
+    0.332,
+    0.184
+   ],
+   "speed": 0.934,
+   "stress": false,
+   "source": "data/tts_search",
+   "cer": 0.0
+  },
+  "ay-2": {
+   "score": 89,
+   "n": 31,
+   "voices": [
+    "am_echo",
+    "am_adam",
+    "am_liam"
+   ],
+   "weights": [
+    0.162,
+    0.193,
+    0.645
+   ],
+   "speed": 0.933,
+   "stress": false,
+   "source": "data/tts_search",
+   "cer": 0.036
+  },
+  "ay-3": {
+   "score": 97,
+   "n": 8,
+   "voices": [
+    "am_michael",
+    "am_echo"
+   ],
+   "weights": [
+    0.545,
+    0.455
+   ],
+   "speed": 0.903,
+   "stress": false,
+   "source": "data/tts_search",
+   "cer": 0.0
+  },
+  "ay-4": {
+   "score": 80,
+   "n": 17,
+   "ref": "am_puck",
+   "exaggeration": 0.58,
+   "cfg_weight": 0.28,
+   "temperature": 0.65,
+   "seed": 1419332163,
+   "source": "data/tts_search_cb",
+   "cer": 0.065
+  },
+  "ay-5": {
+   "score": 90,
+   "n": 12,
+   "ref": "cbbest_man",
+   "exaggeration": 0.56,
+   "cfg_weight": 0.36,
+   "temperature": 0.63,
+   "seed": 183312511,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "ay-6": {
+   "score": 86,
+   "n": 13,
+   "ref": "am_adam",
+   "exaggeration": 0.47,
+   "cfg_weight": 0.6,
+   "temperature": 0.88,
+   "seed": 983076521,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-1": {
+   "score": 98,
+   "n": 0,
+   "ref": "am_puck",
+   "exaggeration": 0.53,
+   "cfg_weight": 0.24,
+   "temperature": 0.84,
+   "seed": 722344101,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-2": {
+   "score": 100,
+   "n": 0,
+   "ref": "am_adam",
+   "exaggeration": 0.34,
+   "cfg_weight": 0.36,
+   "temperature": 0.81,
+   "seed": 1161088699,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-3": {
+   "score": 100,
+   "n": 17,
+   "ref": "am_puck",
+   "exaggeration": 0.43,
+   "cfg_weight": 0.24,
+   "temperature": 0.61,
+   "seed": 881291430,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-4": {
+   "score": 98,
+   "n": 3,
+   "ref": "am_puck",
+   "exaggeration": 0.68,
+   "cfg_weight": 0.55,
+   "temperature": 0.71,
+   "seed": 7687660,
+   "source": "data/tts_search_cb",
+   "cer": 0.031
+  },
+  "aw-5": {
+   "score": 100,
+   "n": 35,
+   "voices": [
+    "am_onyx",
+    "am_echo"
+   ],
+   "weights": [
+    0.447,
+    0.553
+   ],
+   "speed": 0.962,
+   "stress": false,
+   "source": "data/tts_search",
+   "cer": 0.029
+  },
+  "aw-6": {
+   "score": 100,
+   "n": 4,
+   "ref": "am_puck",
+   "exaggeration": 0.77,
+   "cfg_weight": 0.3,
+   "temperature": 0.62,
+   "seed": 272976605,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-1": {
+   "score": 88,
+   "n": 1,
+   "ref": "cbbest_man",
+   "exaggeration": 0.48,
+   "cfg_weight": 0.5,
+   "temperature": 0.69,
+   "seed": 1759397266,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-2": {
+   "score": 100,
+   "n": 16,
+   "ref": "cbbest_man",
+   "exaggeration": 0.64,
+   "cfg_weight": 0.51,
+   "temperature": 0.76,
+   "seed": 1093149574,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-3": {
+   "score": 90,
+   "n": 19,
+   "ref": "am_puck",
+   "exaggeration": 0.55,
+   "cfg_weight": 0.44,
+   "temperature": 0.68,
+   "seed": 1217580263,
+   "source": "data/tts_search_cb",
+   "cer": 0.038
+  },
+  "oy-4": {
+   "score": 100,
+   "n": 6,
+   "ref": "am_adam",
+   "exaggeration": 0.41,
+   "cfg_weight": 0.54,
+   "temperature": 0.87,
+   "seed": 359096756,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-5": {
+   "score": 77,
+   "n": 2,
+   "ref": "am_puck",
+   "exaggeration": 0.35,
+   "cfg_weight": 0.65,
+   "temperature": 0.9,
+   "seed": 1751849356,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-6": {
+   "score": 100,
+   "n": 1,
+   "ref": "cbbest_man",
+   "exaggeration": 0.59,
+   "cfg_weight": 0.3,
+   "temperature": 0.88,
+   "seed": 1897639293,
+   "source": "data/tts_search_cb",
+   "cer": 0.037
   }
  },
  "woman": {
@@ -1818,6 +2040,219 @@
    "cfg_weight": 0.37,
    "temperature": 0.81,
    "seed": 1088860437,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "ay-1": {
+   "score": 97,
+   "n": 9,
+   "voices": [
+    "af_jessica",
+    "af_heart"
+   ],
+   "weights": [
+    0.426,
+    0.574
+   ],
+   "speed": 0.983,
+   "stress": false,
+   "source": "data/tts_search",
+   "cer": 0.0
+  },
+  "ay-2": {
+   "score": 92,
+   "n": 10,
+   "voices": [
+    "af_jessica",
+    "af_sarah"
+   ],
+   "weights": [
+    0.616,
+    0.384
+   ],
+   "speed": 0.846,
+   "stress": false,
+   "source": "data/tts_search",
+   "cer": 0.036
+  },
+  "ay-3": {
+   "score": 96,
+   "n": 13,
+   "ref": "af_sarah",
+   "exaggeration": 0.66,
+   "cfg_weight": 0.55,
+   "temperature": 0.7,
+   "seed": 696725215,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "ay-4": {
+   "score": 80,
+   "n": 17,
+   "ref": "af_nova",
+   "exaggeration": 0.28,
+   "cfg_weight": 0.32,
+   "temperature": 0.69,
+   "seed": 667658214,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "ay-5": {
+   "score": 94,
+   "n": 3,
+   "voices": [
+    "af_sarah",
+    "af_jessica"
+   ],
+   "weights": [
+    0.488,
+    0.512
+   ],
+   "speed": 0.831,
+   "stress": false,
+   "source": "data/tts_search",
+   "cer": 0.04
+  },
+  "ay-6": {
+   "score": 93,
+   "n": 11,
+   "ref": "af_nova",
+   "exaggeration": 0.3,
+   "cfg_weight": 0.38,
+   "temperature": 0.89,
+   "seed": 1479350554,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-1": {
+   "score": 97,
+   "n": 14,
+   "ref": "cbbest_woman",
+   "exaggeration": 0.56,
+   "cfg_weight": 0.25,
+   "temperature": 0.67,
+   "seed": 1318137224,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-2": {
+   "score": 99,
+   "n": 13,
+   "ref": "af_nova",
+   "exaggeration": 0.63,
+   "cfg_weight": 0.69,
+   "temperature": 0.61,
+   "seed": 1911579541,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-3": {
+   "score": 100,
+   "n": 0,
+   "ref": "af_sarah",
+   "exaggeration": 0.65,
+   "cfg_weight": 0.64,
+   "temperature": 0.71,
+   "seed": 2006893582,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-4": {
+   "score": 97,
+   "n": 10,
+   "ref": "af_nova",
+   "exaggeration": 0.4,
+   "cfg_weight": 0.33,
+   "temperature": 0.82,
+   "seed": 2066227679,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "aw-5": {
+   "score": 99,
+   "n": 8,
+   "ref": "cbbest_woman",
+   "exaggeration": 0.34,
+   "cfg_weight": 0.33,
+   "temperature": 0.61,
+   "seed": 1520630999,
+   "source": "data/tts_search_cb",
+   "cer": 0.029
+  },
+  "aw-6": {
+   "score": 99,
+   "n": 19,
+   "ref": "af_sarah",
+   "exaggeration": 0.33,
+   "cfg_weight": 0.27,
+   "temperature": 0.63,
+   "seed": 1669078363,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-1": {
+   "score": 100,
+   "n": 8,
+   "ref": "cbbest_woman",
+   "exaggeration": 0.59,
+   "cfg_weight": 0.32,
+   "temperature": 0.61,
+   "seed": 1214389876,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-2": {
+   "score": 100,
+   "n": 0,
+   "ref": "af_nova",
+   "exaggeration": 0.79,
+   "cfg_weight": 0.46,
+   "temperature": 0.65,
+   "seed": 1488086412,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-3": {
+   "score": 92,
+   "n": 7,
+   "ref": "af_sarah",
+   "exaggeration": 0.56,
+   "cfg_weight": 0.64,
+   "temperature": 0.66,
+   "seed": 73556891,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-4": {
+   "score": 100,
+   "n": 5,
+   "ref": "af_nova",
+   "exaggeration": 0.4,
+   "cfg_weight": 0.25,
+   "temperature": 0.74,
+   "seed": 799194008,
+   "source": "data/tts_search_cb",
+   "cer": 0.0
+  },
+  "oy-5": {
+   "score": 92,
+   "n": 3,
+   "ref": "cbbest_woman",
+   "exaggeration": 0.27,
+   "cfg_weight": 0.42,
+   "temperature": 0.77,
+   "seed": 1906518138,
+   "source": "data/tts_search_cb",
+   "cer": 0.067
+  },
+  "oy-6": {
+   "score": 100,
+   "n": 2,
+   "ref": "af_nova",
+   "exaggeration": 0.28,
+   "cfg_weight": 0.62,
+   "temperature": 0.87,
+   "seed": 31333254,
    "source": "data/tts_search_cb",
    "cer": 0.0
   }

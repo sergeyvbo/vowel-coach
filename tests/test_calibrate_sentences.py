@@ -13,6 +13,8 @@ CMU = {  # a few CMU Pronouncing Dictionary entries
     "THE": [["DH", "AH0"], ["DH", "AH1"], ["DH", "IY0"]], "WATER": [["W", "AO1", "T", "ER0"]],
     "SNOW": [["S", "N", "OW1"]], "READ": [["R", "EH1", "D"], ["R", "IY1", "D"]],
     "THEY": [["DH", "EY1"]], "SEE": [["S", "IY1"]], "BOB": [["B", "AA1", "B"]],
+    "FLY": [["F", "L", "AY1"]], "NIGHT": [["N", "AY1", "T"]], "COW": [["K", "AW1"]], "COIN": [["K", "OY1", "N"]],
+    "FIRE": [["F", "AY1", "ER0"], ["F", "AY1", "R"]], "HOUR": [["AW1", "ER0"], ["AW1", "R"]],
 }
 
 
@@ -25,12 +27,24 @@ class Words(unittest.TestCase):
             with self.subTest(word):
                 self.assertEqual(vowel_span(word, vowel), span)
         self.assertIsNone(vowel_span("WATER", "ao"))  # two syllables
+        # PRICE spelled with y alone, or i + silent gh; MOUTH / CHOICE spelled ow, ou, oi, oy
+        for word, vowel, span in [("FLY", "ay", (2, 3)), ("SKIES", "ay", (2, 4)), ("NIGHT", "ay", (1, 2)),
+                                  ("COW", "aw", (1, 3)), ("HOUSE", "aw", (1, 3)), ("COIN", "oy", (1, 3)),
+                                  ("BOY'S", "oy", (1, 3))]:
+            with self.subTest(word):
+                self.assertEqual(vowel_span(word, vowel), span)
+        self.assertIsNone(vowel_span("MY", "i"))  # y alone is the vowel only for PRICE
 
     def test_selection(self):
         self.assertEqual(target_vowel("CAKE", CMU), ("ey", (1, 2)))
         self.assertEqual(target_vowel("CAT", CMU), ("ae", (1, 2)))
         self.assertEqual(target_vowel("BOB'S", CMU), ("aa", (1, 2)))
         self.assertEqual(target_vowel("MOVED", CMU), ("uw", (1, 2)))   # after a labial: fine
+        self.assertEqual(target_vowel("FLY", CMU), ("ay", (2, 3)))
+        self.assertEqual(target_vowel("COW", CMU), ("aw", (1, 3)))
+        self.assertEqual(target_vowel("COIN", CMU), ("oy", (1, 3)))
+        self.assertIsNone(target_vowel("FIRE", CMU))  # diphthong before /r/
+        self.assertIsNone(target_vowel("HOUR", CMU))
         for skipped in ("MAN",    # TRAP before a nasal
                         "CARE",   # vowel before /r/
                         "SOUP",   # GOOSE after a coronal

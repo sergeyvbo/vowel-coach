@@ -72,10 +72,17 @@ h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
 #chart .vowel { cursor: pointer; }
 #chart .vowel text { font-size: 20px; text-anchor: middle; dominant-baseline: central; fill: #000; font-family: "Segoe UI", "Lucida Sans Unicode", sans-serif; }
 #chart .vowel circle { fill: transparent; }
+#chart .vowel.top text { font-size: 15px; }
+#chart .vowel.top circle { fill: #f4f7fc; stroke: #7f9db9; }
+#chart .leader { stroke: #9aa7b8; stroke-width: 1; }
+#chart .leader-dot { fill: #9aa7b8; }
 #chart .vowel:hover circle { fill: rgba(49, 106, 197, .12); }
 #chart .vowel:hover text { fill: var(--select); }
-#chart .vowel.selected circle { fill: var(--select); }
-#chart .vowel.selected text { fill: #fff; font-weight: 700; }
+/* selected, on the plot: a light ring, so the arrows and dots underneath stay visible; in the row above: solid */
+#chart .vowel.selected circle { fill: rgba(49, 106, 197, .15); stroke: var(--select); stroke-width: 1.5; }
+#chart .vowel.selected text { fill: var(--select); font-weight: 700; }
+#chart .vowel.top.selected circle { fill: var(--select); stroke: none; }
+#chart .vowel.top.selected text { fill: #fff; }
 #chart .target { fill: rgba(46, 158, 91, .14); stroke: var(--green); stroke-width: 2; }
 #chart .pt { stroke: #fff; stroke-width: 1.5; cursor: help; }
 #chart .pt.green { fill: var(--green); } #chart .pt.yellow { fill: var(--yellow); } #chart .pt.red { fill: var(--red); }

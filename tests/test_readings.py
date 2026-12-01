@@ -20,8 +20,9 @@ from .test_players import PlayerStore
 
 ROOT = Path(__file__).resolve().parent.parent
 AUDIO = ROOT / "static" / "audio"
-# one or two sentences per vowel, both groups: covers glides (ey, ow), r-colour (er), low scores
-SAMPLE = ["i-1", "ih-2", "ey-1", "eh-3", "ae-4", "aa-1", "ao-2", "ow-1", "uh-2", "uw-3", "ah-5", "er-1"]
+# one or two sentences per vowel, both groups: covers glides (ey, ow, ay, aw, oy), r-colour (er), low scores
+SAMPLE = ["i-1", "ih-2", "ey-1", "eh-3", "ae-4", "aa-1", "ao-2", "ow-1", "uh-2", "uw-3", "ah-5", "er-1",
+          "ay-4", "aw-2", "oy-5"]  # + the wide diphthongs (their lowest-scoring readings included)
 
 
 def _model_available() -> bool:

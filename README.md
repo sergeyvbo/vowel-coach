@@ -10,7 +10,7 @@ Besides the vowel's position, the score breakdown shows:
   /ɪ ɛ ʊ ʌ/ are ~0.82× a speaker's average vowel, /æ ɔ eɪ/ ~1.15×. Your vowel is compared with
   *your own* other vowels, so it unlocks once you have practised at least one other vowel.
   Counts for 20 % of the score.
-- **Glide** (/eɪ/, /oʊ/): these should move toward [ɪ] / [ʊ]. The chart draws your 20 %→80 % movement as
+- **Glide** (/eɪ/, /oʊ/, /aɪ/, /aʊ/, /ɔɪ/): these should move toward [ɪ] / [ʊ]. The chart draws your 20 %→80 % movement as
   an arrow next to the native one (dashed green). Averaged 50/50 with position per word. Shown but not
   scored for kids (formant tracking in children's voices is too noisy).
 - **R-colouring** (/ɝ/): F3 must drop low; a "European" ö-like vowel has the right F1/F2 but a high F3.
@@ -69,19 +69,27 @@ with full vowels 17 (79 % red). The vowel quality ("uh"-ness) is measured too bu
 barely separates reduced from full vowels, since a native's schwa takes its colour from the consonants
 around it. Shown, not counted in the vowel score (`REDUCTION_WEIGHT` in `app/reduction.py`).
 
+**Diphthongs /aɪ aʊ ɔɪ/** (PRICE "hide", MOUTH "loud", CHOICE "boy"; 6 sentences each). Their symbols sit
+in a row above the chart: the middle of /aɪ/ and /aʊ/ is the same spot (men 666/1349 vs 681/1363 Hz, on
+top of /ʌ/), so what tells them apart is the glide — F2 rises in /aɪ/ (+374 Hz) and /ɔɪ/ (+445), falls in
+/aʊ/ (−290). Scored like /eɪ oʊ/: position, averaged with the glide. On held-out native readers (Balanced):
+/aɪ/ 74 per word (68 % green), /aʊ/ 85 (88 %), /ɔɪ/ 72 (66 %) — like /eɪ/ 77, /oʊ/ 64. The same vowels
+scored as the wrong diphthong: /aɪ/ as /aʊ/ 44 (4 % green), /aʊ/ as /aɪ/ 34 (2 %), /ɔɪ/ as /oʊ/ 37 (7 %);
+position alone would pass /aɪ/↔/aʊ/ (85), the glide direction catches it.
+
 **Voicing: vowel length before voiced endings.** Natives hold a vowel clearly longer before b/d/g/v/z
-("bag", "bed") than before p/t/k/f/s ("back", "bet"): 1.38× in the read corpus (men 1.42×, women 1.36×).
+("bag", "bed") than before p/t/k/f/s ("back", "bet"): 1.36× in the read corpus (men 1.38×, women 1.34×).
 Listeners hear the final consonant largely from this, and speakers of languages that devoice final
 consonants (Russian, German, Polish…) tend to make both equally long. The app compares the same vowel
 in both contexts (`app/voicing.py`): the rate-normalized length of each target word before a voiced or
 voiceless consonant (classified from the CMU dictionary: `scripts/calibrate_sentences.py mark-codas` →
-`app/word_codas.json`, 209 words, 42 sentences with both kinds; the sentence's last word is left out,
+`app/word_codas.json`, 242 words, 49 sentences with both kinds; the sentence's last word is left out,
 since everyone lengthens it), the difference within each vowel, pooled.
 - *In the Vowel contrasts tab*, a **Voicing** meter from the player's last 100 such words: the share of the
   natives' difference (1.0 = native, 0 = none). It needs 10 words of each kind — with fewer, single words
   vary too much (a reader with no difference at all came out green 16–29 % of the time at 4–8 words). Colours:
-  what 85 % / 95 % of natives reach from 10 words (green from 0.53, red below 0.14). Held-out natives: 71 %
-  green, 15 % red; a simulated reader with no difference: 6 % green, 79 % red. The model readings: 1.27× / 1.30×, green.
+  what 85 % / 95 % of natives reach from 10 words (green from 0.49, red below 0.11). Held-out natives: 76 %
+  green, 11 % red; a simulated reader with no difference: 10 % green, 70 % red. The model readings: 1.27× / 1.30×, green.
 - *Under each result*, a **Voicing** row with the ratio in that sentence ("grabbed" vs "fat", "rat"),
   shown but not judged: one sentence has only a word or two of each kind (the model readings' single
   sentences range 0.65×–3.0×).
@@ -124,7 +132,7 @@ Analyze a file without the UI:
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m unittest            # 89 tests, a few seconds (pytest works too, if installed)
+.venv\Scripts\python -m unittest            # 90 tests, a few seconds (pytest works too, if installed)
 $env:VOWEL_COACH_FAST=1; .venv\Scripts\python -m unittest   # skip the 3 that load wav2vec2
 ```
 
@@ -197,7 +205,7 @@ targets' **averages** come from natives reading connected text, measured by the 
 
 ```powershell
 # data\corpora: LibriSpeech\{dev,test}-clean + SPEAKERS.TXT, arctic\cmu_us_*_arctic, cmudict.dict
-.venv\Scripts\python -m scripts.calibrate_sentences measure   # 9,850 utterances -> 19,147 stressed + 31,293 unstressed vowels, ~10 min
+.venv\Scripts\python -m scripts.calibrate_sentences measure   # 9,850 utterances -> 19,147 stressed + 4,139 /aɪ aʊ ɔɪ/ + 31,293 unstressed vowels, ~15 min
 .venv\Scripts\python -m scripts.calibrate_sentences stats     # -> app\sentence_targets.json + report
 .venv\Scripts\python -m scripts.calibrate_sentences mark-reduced  # after editing sentences: unstressed vowels
 .venv\Scripts\python -m scripts.calibrate_sentences mark-codas    # ... and voiced / voiceless endings
@@ -221,7 +229,16 @@ sentences (the /eɪ/ glide is ~2× the isolated-word one); length ratios too, wi
 hand-marked spread (the length check adds its own measurement allowance). There is no free child
 corpus, so children are the Hillenbrand children × the adults' isolated-word → sentence ratios.
 Largest shifts (men): /æ/ F1 616 → 710, F2 1854 → 1569; /oʊ/ F2 887 → 1029; /i/ F2 2311 → 2228.
-`$env:VOWEL_COACH_TARGETS="h95"` switches back to the isolated-word targets.
+`$env:VOWEL_COACH_TARGETS="h95"` switches back to the isolated-word targets (which have no /aɪ aʊ ɔɪ/:
+the app then leaves them out).
+
+**/aɪ aʊ ɔɪ/** have no Hillenbrand data, so they get stand-ins (`pseudo_h95`): Balanced/Strict spreads =
+the corpus speakers' spread × the median Hillenbrand ÷ speakers' ratio of the other vowels (per group and
+axis), length SD = the others' median, children = the adults × the average Hillenbrand child/adult
+formant ratio (glide not scored, as for /eɪ oʊ/). Adding them changed nothing for the other 12 vowels: the
+speaker screen, the speaking rate, the speaker's average vowel and the unstressed-vowel reference are
+taken over the original vowels only (checked: identical targets, contrast and reduction norms). The
+Voicing meter does use their words (as in the app): natives 1.36× (was 1.38×), thresholds 0.49 / 0.11.
 
 ### Measurement and isolated-word targets (Hillenbrand)
 
@@ -295,6 +312,9 @@ Results (Nov 2026), mean ▶ Listen score over the 72 sentences:
 All rows but the last were scored (and selected) against the isolated-word targets. Per vowel against
 the sentence targets (man / woman): /ʌ/ 97/99, /ɝ/ 98/91, /ɛ/ 95/95, /i/ 94/88, /oʊ/ 93/93, /ɪ/ 92/89,
 /u/ 91/92, /ɑ/ 89/92, /ɔ/ 89/99, /æ/ 85/90, /eɪ/ 85/92, /ʊ/ 83/86; 11 readings below 80 (were 29).
+The 18 /aɪ aʊ ɔɪ/ sentences (added later, `--only ay aw oy` on search, `chatterbox_takes` and `export`,
+which then keeps every other reading): best of 40 Kokoro + 20 Chatterbox takes, against the sentence
+targets: man 93.7, woman 95.9 (/aʊ/ 97–100, /aɪ/ 80–97, /ɔɪ/ 77–100); 29 of 36 from Chatterbox.
 Gains flatten with more takes (+2 per doubling).
 The extra takes for weak readings (`chatterbox_takes --takes 120 --below 80 --refs "{kokoro}" "cbbest_{group}"`,
 ~1.5 h on an RTX 5070 Ti) lifted 25 of 54 above 80; `cbbest_<group>` (a reference stitched from the
@@ -306,6 +326,9 @@ scorer is right.
 
 ## Known limitations / next steps
 
+- **Diphthong spreads** are stand-ins (no Hillenbrand data), /ɔɪ/ rests on 30 men / 31 women and few
+  words, and the corpus glides are small next to textbook ones (F1 barely falls: connected speech, and
+  the 20 %→80 % window): a very full, careful glide still scores well (more glide is never penalized).
 - **Sentence targets: data.** 33 men and 38 women, mostly audiobook readers whose accent is only
   screened for rhoticity (Canadian or other rhotic accents can be in); word contexts differ from the
   practice sentences'. TIMIT (630 American speakers, hand-labelled; LDC licence) would be better.
@@ -321,7 +344,7 @@ scorer is right.
   syllables ("gray", "go") they can still run into the next word, so those arrows are sometimes
   huge; overshoot is not penalized. Connected-speech arrows are typically ~2x the native hVd glide.
 - **Length context**: the length check still guesses a following voiceless consonant from spelling and corrects
-  by a fixed 0.80 (the Voicing check uses the dictionary; natives measure 1/1.38 = 0.72 against voiced
+  by a fixed 0.80 (the Voicing check uses the dictionary; natives measure 1/1.36 = 0.74 against voiced
   obstruents, ~0.77 against everything else), and counts syllables from spelling.
 - **Cot–caught**: many GA speakers merge ɑ/ɔ; consider making ɔ optional.
 - The spreads (and the children's targets) still come from Hillenbrand's speakers, mostly from Michigan.

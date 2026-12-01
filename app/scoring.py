@@ -102,6 +102,9 @@ def length_check(xs: list[float], baseline: float, t: VowelTarget) -> dict:
 GLIDE_GREEN = 0.5
 GLIDE_YELLOW = 0.3
 GLIDE_FULL = 0.75  # 100 points at or above this share; 0 at no glide
+# where each diphthong starts, for the hint (/eɪ/, /oʊ/: their own first symbol)
+GLIDE_START = {"ay": "an open /a/ (as in “father”)", "aw": "an open /a/ (as in “father”)",
+               "oy": "/ɔ/ (as in “law”), lips rounded"}
 
 
 def color_of_score(s: float) -> str:
@@ -118,8 +121,9 @@ def glide_check(glide: tuple[float, float] | None, t: VowelTarget) -> dict | Non
     if c == "green":
         h = "Good glide."
     else:
-        end = "[ɪ] (as in “bit”)" if t.id == "ey" else "[ʊ] (as in “book”)"
-        h = f"Glide more: start at /{t.ipa[0]}/ and move toward {end} by the end of the vowel."
+        end = "[ɪ] (as in “bit”)" if t.ipa.endswith("ɪ") else "[ʊ] (as in “book”)"
+        start = GLIDE_START.get(t.id, f"/{t.ipa[0]}/")
+        h = f"Glide more: start at {start} and move toward {end} by the end of the vowel."
     return {"ratio": round(g, 2), "color": c, "score": round(100 * min(1.0, max(0.0, g / GLIDE_FULL))),
             "scored": t.glide.get("scored", True), "hint": h}
 

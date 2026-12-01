@@ -88,6 +88,26 @@ SENTENCES: dict[str, list[str]] = {
            "The cl[er]k w[or]ked on Th[ur]sday.",
            "B[er]t s[er]ved th[ir]ty b[ur]gers.",
            "P[ear]l l[ear]ned to t[ur]n the c[ur]ve."],
+    # the wide diphthongs: every target word checked against the CMU dictionary (one pronunciation, the
+    # diphthong, not before r) -- scripts/calibrate_sentences.target_vowel, as the corpus words
+    "ay": ["N[i]ne k[i]nd m[i]ce h[i]de at n[i]ght.",
+           "M[i]ke t[ie]d a k[i]te to the p[i]ne.",
+           "Sm[i]le w[i]de and r[i]de the b[i]ke.",
+           "Sl[i]ce the r[i]pe l[i]me for the p[ie].",
+           "Tr[y] to fl[y] a k[i]te on t[i]me.",
+           "Wh[i]te sl[i]des sh[i]ne in the l[i]ght."],
+    "aw": ["The br[ow]n c[ow] f[ou]nd the h[ou]se.",
+           "A l[ou]d cr[ow]d sh[ou]ts in t[ow]n.",
+           "A br[ow]n m[ou]se cr[ou]ched on the c[ou]ch.",
+           "Gr[ou]nd h[ou]nds h[ow]l at the cl[ou]ds.",
+           "The sc[ou]t f[ou]nd a r[ou]nd br[ow]n m[ou]nd.",
+           "A c[ow] fr[ow]ned at the s[ou]th h[ou]se."],
+    "oy": ["R[oy] p[oi]nts at the t[oy] c[oi]n.",
+           "The b[oy]'s v[oi]ce made a n[oi]se.",
+           "B[oy]d b[oi]led the s[oy] in [oi]l.",
+           "Sp[oi]led b[oy]s t[oi]l in the s[oi]l.",
+           "J[oy]ce j[oi]ned the b[oy]s with j[oy].",
+           "Fl[oy]d's t[oy] has c[oi]led f[oi]l."],
 }
 
 _ALLOWED = re.compile(r"[A-Za-z']")

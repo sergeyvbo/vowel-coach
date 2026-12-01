@@ -6,10 +6,10 @@ from app.vowels import PLAUSIBLE_HZ, VOICES, get_target, get_targets, plausible,
 
 
 class Targets(unittest.TestCase):
-    def test_all_groups_have_twelve_vowels(self):
+    def test_all_groups_have_fifteen_vowels(self):
         for voice in VOICES:
             ts = get_targets(voice)
-            self.assertEqual(len(ts), 12)
+            self.assertEqual(len(ts), 15)  # 12 + the wide diphthongs /aɪ aʊ ɔɪ/
             for t in ts:
                 self.assertGreater(t.sd_f1, 0)
                 self.assertGreater(t.sd_f2, 0)
@@ -19,8 +19,25 @@ class Targets(unittest.TestCase):
 
     def test_only_diphthongs_glide_and_only_nurse_is_rhotic(self):
         t = {x.id: x for x in get_targets("man")}
-        self.assertEqual({k for k, x in t.items() if x.glide}, {"ey", "ow"})
+        self.assertEqual({k for k, x in t.items() if x.glide}, {"ey", "ow", "ay", "aw", "oy"})
         self.assertEqual({k for k, x in t.items() if x.f3}, {"er"})
+
+    def test_wide_diphthongs_glide_the_right_way(self):
+        # /aɪ/ and /aʊ/ sit at nearly the same point: the glide direction (F2 up vs down) tells them apart
+        for voice in VOICES:
+            t = {x.id: x for x in get_targets(voice)}
+            self.assertGreater(t["ay"].glide["d2"], 150, voice)
+            self.assertLess(t["aw"].glide["d2"], -150, voice)
+            self.assertGreater(t["oy"].glide["d2"], 150, voice)
+            # an /aʊ/ glide where /aɪ/ was meant: the wrong way, red, and the hint names the right start / end
+            g = scoring.glide_check((t["aw"].glide["d1"], t["aw"].glide["d2"]), t["ay"])
+            self.assertEqual(g["color"], "red")
+            self.assertLess(g["ratio"], 0)
+            self.assertIn("“father”", g["hint"])
+            self.assertIn("[ɪ]", g["hint"])
+        g = scoring.glide_check((0, 0), get_target("aw", "man"))
+        self.assertIn("[ʊ]", g["hint"])
+        self.assertIn("/ɔ/", scoring.glide_check((0, 0), get_target("oy", "man"))["hint"])
 
     def test_native_means_are_plausible(self):
         # the plausibility limits must never reject a native vowel's average
