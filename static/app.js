@@ -1,25 +1,39 @@
 const $ = (id) => document.getElementById(id);
 const SVG_NS = "http://www.w3.org/2000/svg";
-const W = 640, H = 500, M = { l: 56, r: 20, t: 36, b: 52 };
+const W = 640, H = 500, M = { l: 56, r: 20, t: 24, b: 52 };
 const MAX_RECORD_SEC = 15;
 const FADE_ATTEMPTS = 10; // an attempt's dots fade out over this many later attempts
 
-const PLAYER_KEY = "vowelCoach.playerId";
+const KEY = { player: "vowelCoach.playerId", speed: "vowelCoach.listenSpeed", recent: "vowelCoach.recent",
+  how: "vowelCoach.howOpen" };
 
 // history: player id -> vowel id -> results, newest first (index = how many attempts ago)
-const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {}, reading: null,
-  strictness: null, contrasts: [], contrastFocus: null, vowelMap: null, showMap: localStorage.getItem("vowelCoach.showMap") === "1" };
 // reading: analysis of the model reading (▶ Listen) of the current sentence, drawn as blue dots
+// selected: the sound being practised (the sound view); null = the overview ("My sounds")
+const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {},
+  reading: null, strictness: null, contrasts: [], contrastFocus: null, vowelMap: null, analyzing: false,
+  speed: 1 };
 
 // the wide diphthongs /aɪ aʊ ɔɪ/: their middle points sit among /ʌ ɑ æ/ (what tells them apart is the
 // glide), so their faint ellipses are left out -- drawn only when selected
 const WIDE = new Set(["ay", "aw", "oy"]);
-const DIPHTHONGS = ["ey", "ow", "ay", "aw", "oy"]; // placed last on the chart; grouped at the end of the row above it
+const DIPHTHONGS = ["ey", "ow", "ay", "aw", "oy"]; // placed last on the chart; their own group of tiles
 
 const voice = () => state.player?.voice || "man";
 const attempts = () => (state.player && state.selected && state.history[state.player.id]?.[state.selected.id]) || [];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const colorOf = (score) => (score >= 67 ? "green" : score >= 33 ? "yellow" : "red"); // z 2 / 3 on the score curve
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const mapRow = (id) => state.vowelMap?.vowels.find((v) => v.id === id);
+const pairRows = (id) => state.contrasts.filter((c) => c.a && (c.a === id || c.b === id));
+// the sounds a sound is commonly confused with (the Pairs in My sounds): kept in view next to it
+const partners = (id) => pairRows(id).map((c) => (c.a === id ? c.b : c.a));
 
 // ---------- chart ----------
+
+function mapShown() {
+  return (state.player && state.vowelMap?.vowels.filter((v) => v.score != null)) || [];
+}
 
 function ranges() {
   // fit every target ellipse (mean ± ellipse_z SD) and every plotted point, plus a margin
@@ -57,6 +71,10 @@ function drawChart() {
   // Front (high F2) on the left, close (low F1) at the top.
   const x = (f2) => M.l + ((r.f2[1] - f2) / (r.f2[1] - r.f2[0])) * pw;
   const y = (f1) => M.t + ((f1 - r.f1[0]) / (r.f1[1] - r.f1[0])) * ph;
+  const sel = state.selected && state.targets.find((t) => t.id === state.selected.id);
+  // sound view: that sound and the ones it's confused with stay in front, the rest fade
+  const focus = sel ? new Set([sel.id, ...partners(sel.id)]) : null;
+  const faded = (id) => Boolean(focus && !focus.has(id));
 
   // grid + ticks
   for (let f = Math.ceil(r.f2[0] / 250) * 250; f <= r.f2[1]; f += 250) {
@@ -83,24 +101,22 @@ function drawChart() {
   // glide arrows can end far outside (e.g. 80% point caught in the transition to the next word)
   el("rect", { x: M.l, y: M.t, width: pw, height: ph }, el("clipPath", { id: "plot-area" }, defs));
 
-  // reference ellipses (faint) and the selected target (green)
+  // target ellipses, sound view only: the selected one (green) and its partners' (faint)
   // Contour of equal Mahalanobis distance (ellipse_z), tilted by the F1-F2 correlation:
   // (F1, F2) = mean + k * L * (cos a, sin a), L = Cholesky factor of the covariance.
   for (const t of state.targets) {
-    const sel = state.selected && t.id === state.selected.id;
-    if (WIDE.has(t.id) && !sel) continue;
-    const k = t.ellipse_z, r = t.rho || 0, q = Math.sqrt(1 - r * r);
+    if (!focus?.has(t.id) || (WIDE.has(t.id) && t.id !== sel.id)) continue;
+    const k = t.ellipse_z, rho = t.rho || 0, q = Math.sqrt(1 - rho * rho);
     const pts = [];
     for (let i = 0; i < 64; i++) {
       const a = (i / 64) * 2 * Math.PI, u = Math.cos(a), v = Math.sin(a);
-      const f1 = t.f1 + k * t.sd_f1 * u, f2 = t.f2 + k * t.sd_f2 * (r * u + q * v);
+      const f1 = t.f1 + k * t.sd_f1 * u, f2 = t.f2 + k * t.sd_f2 * (rho * u + q * v);
       pts.push(`${x(f2).toFixed(1)},${y(f1).toFixed(1)}`);
     }
-    el("polygon", { class: sel ? "target" : "ref", points: pts.join(" ") }, svg);
+    el("polygon", { class: t.id === sel.id ? "target" : "ref", points: pts.join(" ") }, svg);
   }
 
   // native glide of a diphthong: 20% -> 80% movement, centred on the target
-  const sel = state.selected && state.targets.find((t) => t.id === state.selected.id);
   if (sel?.glide) {
     const g = sel.glide;
     el("line", { class: "glide native", x1: x(sel.f2 - g.d2 / 2), y1: y(sel.f1 - g.d1 / 2),
@@ -108,18 +124,10 @@ function drawChart() {
       .appendChild(el("title")).textContent = "Average native glide (start → end of the vowel)";
   }
 
+  drawVowelMap(svg, x, y, faded);
+
   // clickable vowel symbols: every vowel at its target point; a symbol that would cover one already placed
   // (/aɪ/ and /aʊ/ share a spot, next to /ʌ/) is nudged aside, with a thin line back to its true point.
-  // All of them are also in a row above the plot (below): the easy way to find one.
-  const symbol = (t, cx, cy, r, extra = "") => {
-    const g = el("g", { class: "vowel" + (state.selected?.id === t.id ? " selected" : "") + extra,
-      tabindex: 0, role: "button", "aria-label": `${t.ipa} as in ${t.keyword}` }, svg);
-    el("circle", { cx, cy, r }, g);
-    el("text", { x: cx, y: cy }, g).textContent = t.ipa;
-    el("title", {}, g).textContent = `${t.ipa} — ${t.keyword} (“${t.example}”)`;
-    g.addEventListener("click", () => selectVowel(t));
-    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") selectVowel(t); });
-  };
   const placed = [];
   const free = (px, py) => placed.every(([qx, qy]) => Math.hypot(px - qx, py - qy) >= 30);
   // monophthongs first (so they move least; /ɝ/ and /ʊ/ can still collide), then /eɪ oʊ/, then /aɪ aʊ ɔɪ/
@@ -127,23 +135,24 @@ function drawChart() {
   for (const t of order) {
     const px = x(t.f2), py = y(t.f1);
     let pos = [px, py];
+    const fade = faded(t.id) ? " faded" : "";
     if (!free(px, py)) {
       const tries = [[0, -34], [0, 34], [34, 0], [-34, 0], [28, -28], [-28, -28], [28, 28], [-28, 28],
                      [0, -60], [0, 60], [60, 0], [-60, 0]];
       const d = tries.find(([dx, dy]) => free(px + dx, py + dy));
       if (d) pos = [px + d[0], py + d[1]];
-      el("line", { class: "leader", x1: px, y1: py, x2: pos[0], y2: pos[1] }, svg);
-      el("circle", { class: "leader-dot", cx: px, cy: py, r: 2.5 }, svg);
+      el("line", { class: "leader" + fade, x1: px, y1: py, x2: pos[0], y2: pos[1] }, svg);
+      el("circle", { class: "leader-dot" + fade, cx: px, cy: py, r: 2.5 }, svg);
     }
     placed.push(pos);
-    symbol(t, pos[0], pos[1], 18);
+    const g = el("g", { class: "vowel" + (sel?.id === t.id ? " selected" : "") + fade,
+      tabindex: 0, role: "button", "aria-label": `${t.ipa} as in ${t.keyword}` }, svg);
+    el("circle", { cx: pos[0], cy: pos[1], r: 18 }, g);
+    el("text", { x: pos[0], y: pos[1] }, g).textContent = t.ipa;
+    el("title", {}, g).textContent = `${t.ipa} — ${t.keyword} (“${t.example}”)`;
+    g.addEventListener("click", () => go(t.id));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(t.id); } });
   }
-  // every sound again in a row above the plot: the monophthongs (as listed), a gap, the diphthongs
-  const mono = state.targets.filter((t) => !DIPHTHONGS.includes(t.id));
-  const diph = DIPHTHONGS.map((id) => state.targets.find((t) => t.id === id)).filter(Boolean);
-  const step = 34, gap = 14, x0 = W - M.r - (mono.length + diph.length) * step - (diph.length ? gap : 0) + step / 2;
-  mono.forEach((t, i) => symbol(t, x0 + i * step, M.t / 2, 15, " top"));
-  diph.forEach((t, i) => symbol(t, x0 + (mono.length + i) * step + gap, M.t / 2, 15, " top"));
 
   // model reading (▶ Listen): blue, under the user's points
   // diphthongs also get a glide arrow (thin, faint, dashed; full strength when its word is hovered)
@@ -156,7 +165,6 @@ function drawChart() {
     hoverDot(c, p, 0, "model reading");
   }
 
-  drawVowelMap(svg, x, y);
   drawContrastFocus(svg, x, y);
 
   // user's points: oldest first so the latest attempt is drawn on top
@@ -210,6 +218,27 @@ function drawTrapezoid(svg, x, y) {
     el("text", { class: "trap-label", x: lx, y: ly - 8, "text-anchor": anchor }, svg).textContent = label;
 }
 
+// the player's vowel map (app/vowelmap.py): a dotted line from the native target to the player's
+// average of that vowel, which is a diamond in its score colour
+function drawVowelMap(svg, x, y, faded) {
+  const targets = Object.fromEntries(state.targets.map((t) => [t.id, t]));
+  for (const v of mapShown()) {
+    const t = targets[v.id];
+    if (!t) continue;
+    const px = x(v.f2), py = y(v.f1), sel = state.selected?.id === v.id;
+    const g = el("g", { class: `map ${v.color}${sel ? " selected" : ""}${faded(v.id) ? " faded" : ""}` }, svg);
+    el("line", { class: "map-line", x1: x(t.f2), y1: y(t.f1), x2: px, y2: py }, g);
+    const d = el("rect", { class: "map-pt", x: px - 5, y: py - 5, width: 10, height: 10,
+      transform: `rotate(45 ${px} ${py})` }, g);
+    el("text", { class: "map-label", x: px + 10, y: py - 8 }, g).textContent = v.ipa;
+    d.addEventListener("mouseenter", () => tipAt(d,
+      `<b>Your /${esc(v.ipa)}/</b> · centre ${v.score} · consistency ${v.consistency} · ${v.words} words` +
+      `<br>F1 ${v.f1} Hz · F2 ${v.f2} Hz (native ${v.native[0]} · ${v.native[1]})<br>${esc(v.hint)}`));
+    d.addEventListener("mouseleave", hideTip);
+    d.addEventListener("click", () => go(v.id));
+  }
+}
+
 function showTip(circle, p, age = 0, label = null) {
   const when = label || (age === 0 ? "latest" : age === 1 ? "1 attempt ago" : `${age} attempts ago`);
   let extra = "";
@@ -250,52 +279,206 @@ function hoverDot(c, p, age, label = null) {
   c.addEventListener("mouseenter", () => { highlightWord(wkey(p.word)); showTip(c, p, age, label); });
   c.addEventListener("mouseleave", () => { highlightWord(null); hideTip(); });
 }
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-// ---------- practice flow ----------
+// ---------- views: "My sounds" (overview) and one sound; the URL hash names the sound (#ih) ----------
 
-async function loadTargets() {
-  state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
-  if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id);
-  state.result = null;
-  $("result").hidden = true;
-  clearReading();
-  drawChart();
-  renderSentence();
+function go(id) {
+  if (rec || state.analyzing) return; // not mid-recording
+  const hash = id ? `#${id}` : "";
+  if (location.hash === hash || (!id && !location.hash)) route();
+  else location.hash = hash; // -> hashchange -> route(): the browser's Back button works too
 }
 
-async function selectVowel(t) {
-  state.selected = t;
+function route() {
+  if (rec || state.analyzing) return;
+  const id = decodeURIComponent(location.hash.slice(1));
+  const t = state.targets.find((v) => v.id === id);
+  if (t) openSound(t);
+  else showOverview();
+}
+window.addEventListener("hashchange", route);
+
+function showOverview() {
+  stopPlayback();
+  state.selected = null;
+  state.sentence = null;
   state.result = null;
-  $("intro").hidden = true;
-  tabChosen = true;
-  showTab("tab-practice");
-  $("practice").hidden = false;
-  $("commands").hidden = false;
-  $("v-ipa").textContent = `/${t.ipa}/`;
-  $("v-name").textContent = `${t.keyword} — as in “${t.example}”`;
-  $("v-how").textContent = t.how;
-  $("v-info").classList.toggle("has-tip", !!t.how);
-  renderPlayers();
+  state.contrastFocus = null;
+  clearReading();
+  hideTip();
+  $("overview").hidden = false;
+  $("sound").hidden = true;
+  renderAll();
+}
+
+async function openSound(t) {
+  const same = state.selected?.id === t.id;
+  state.selected = t;
+  $("overview").hidden = true;
+  $("sound").hidden = false;
+  const recent = [t.id, ...JSON.parse(localStorage.getItem(KEY.recent) || "[]").filter((x) => x !== t.id)].slice(0, 5);
+  localStorage.setItem(KEY.recent, JSON.stringify(recent));
+  if (same && state.sentence) { renderAll(); return; }
+  state.result = null;
   await newSentence();
 }
 
+// everything that depends on the player, the targets, the map or the contrasts
+function renderAll() {
+  const t = state.selected;
+  $("app-title").textContent = t ? `Vowel Coach — /${t.ipa}/ ${t.keyword}` : "Vowel Coach — My sounds";
+  $("chart-title").textContent = t ? `/${t.ipa}/ and its neighbours` : (state.player ? "your vowel map" : "the vowels of American English");
+  $("chart-status").textContent = t
+    ? "This sound and the ones it's confused with; the rest fade. ◆ = your average, ● = your words."
+    : state.player ? "◆ = your average of each vowel, joined to the native target. Click a sound to practise it."
+      : "Front vowels on the left, back on the right; close (high) at the top, open (low) at the bottom.";
+  $("app-status").textContent = !state.player ? "Add a player to start (👤 menu at the top right)."
+    : t ? "Press Space or ● Record, read the sentence aloud, then press again to stop." : "Pick a sound, or press Practise next.";
+  const level = state.strictness ? `${state.strictness[0].toUpperCase()}${state.strictness.slice(1)}` : "";
+  $("chart-level").textContent = `General American${level ? ` · ${level}` : ""}`;
+  $("app-level").textContent = state.player ? `👤 ${state.player.name}` : "no player";
+  renderPlayerMenu();
+  renderMenus();
+  if (t) renderSoundPanel(); else renderOverview();
+  updateRec();
+  drawChart();
+}
+
+// ---------- overview ----------
+
+function renderOverview() {
+  const p = state.player, m = state.vowelMap;
+  const onMap = m ? m.vowels.filter((v) => v.score != null).length : 0;
+  $("ov-sub").textContent = p ? `— ${p.name} · ${onMap} of ${state.targets.length} sounds on your map` : "";
+  const next = $("go-next"), why = $("next-why");
+  const w = p && m?.weakest, wt = w && state.targets.find((x) => x.id === w.id);
+  if (!p) {
+    next.textContent = "👤 Add a player";
+    why.innerHTML = "<b>Start by adding a player.</b><br><span class=\"hint\">Each player keeps their own scores; " +
+      "sex and age pick the reference voices. Or pick a sound below to look around.</span>";
+  } else if (wt) {
+    next.textContent = `▶ Practise next: /${wt.ipa}/`;
+    why.innerHTML = `<b>${esc(w.reason)}</b><br><span class="hint">${esc(wt.keyword)}, as in “${esc(wt.example)}”</span>`;
+  } else {
+    next.textContent = "▶ Practise /i/";
+    why.textContent = "";
+  }
+
+  const box = $("tiles");
+  box.replaceChildren();
+  const group = (title, list) => {
+    const h = document.createElement("h4");
+    h.textContent = title;
+    box.append(h);
+    for (const t of list) {
+      const row = mapRow(t.id), st = p?.stats[t.id];
+      const b = document.createElement("button");
+      b.className = "tile";
+      const has = row?.score != null;
+      const status = !p ? "" : has ? `<span class="st ${row.color}">${row.score}</span>`
+        : `<span class="st none">${row?.words ?? 0}/${m?.min_words ?? 5} words</span>`;
+      b.innerHTML = `<span class="ipa">${esc(t.ipa)}</span><span class="kw">${esc(t.keyword)}</span>${status}` +
+        `<span class="bar ${has ? row.color : "none"}"></span>`;
+      b.title = `/${t.ipa}/ as in “${t.example}”` + (!p ? "" : has ? ` · your average ${row.score}/100` : " · not on your map yet") +
+        (st?.attempts ? ` · best ${st.best} (${plural(st.attempts, "attempt")})` : "");
+      b.addEventListener("click", () => go(t.id));
+      box.append(b);
+    }
+  };
+  group("Vowels", state.targets.filter((t) => !DIPHTHONGS.includes(t.id)));
+  group("Diphthongs", DIPHTHONGS.map((id) => state.targets.find((t) => t.id === id)).filter(Boolean));
+
+  $("pairs-box").hidden = !p;
+  const measured = state.contrasts.filter((c) => c.ratio != null);
+  const weak = measured.filter((c) => c.color !== "green").length;
+  $("contrasts-sub").textContent = !measured.length ? "· practise more vowels to measure"
+    : weak ? `· ${weak} of ${measured.length} too close` : `· all ${measured.length} measured apart`;
+  renderContrastRows($("contrasts"), state.contrasts);
+}
+
+$("go-next").addEventListener("click", () => {
+  if (!state.player) { openPlayerForm(); return; }
+  go(state.vowelMap?.weakest?.id || "i");
+});
+
+// ---------- sound view: everything about one sound ----------
+
+function renderSoundPanel() {
+  const t = state.selected, p = state.player;
+  $("v-ipa").textContent = `/${t.ipa}/`;
+  $("v-kw").textContent = t.keyword;
+  $("v-ex").textContent = `as in “${t.example}”`;
+  $("v-how").textContent = t.how || "";
+  $("how").hidden = !t.how;
+
+  // progress strip: map centre + consistency, best, length (last attempt), pairs
+  const row = mapRow(t.id), st = p?.stats[t.id], len = attempts()[0]?.length;
+  const rel = pairRows(t.id), measured = rel.filter((c) => c.ratio != null);
+  const off = measured.filter((c) => c.color !== "green");
+  const stats = [
+    ...(row?.score != null ? [
+      ["Centre", row.score, row.color, `where you aim · ◆ on the chart`,
+        `Your last ${plural(row.words, "word")} averaged into one point (◆ on the chart), scored against the target. High = you aim at the right place.`],
+      ["Consistency", row.consistency, row.consistency_color, `same ${plural(row.words, "word")}, each scored`,
+        "The mean score of those words one by one. Lower than Centre when the words scatter around the target: aimed right, but not the same each time."],
+    ] : [
+      ["Centre", "—", "", p ? `${row?.words ?? 0}/${state.vowelMap?.min_words ?? 5} words to place it` : "no player"],
+      ["Consistency", "—", "", "with Centre"],
+    ]),
+    st?.attempts ? ["Your best", st.best, colorOf(st.best), plural(st.attempts, "attempt")]
+      : ["Your best", "—", "", "no attempts yet"],
+    len?.ratio != null ? ["Length", `${len.ratio.toFixed(2)}×`, len.color, `last attempt · natives ${len.native.toFixed(2)}×`]
+      : ["Length", "—", "", len?.pending ? "after one more vowel" : "after a recording"],
+    !rel.length ? ["Pairs", "—", "", "no confusable partner"]
+      : !measured.length ? ["Pairs", "—", "", "practise both sounds to measure"]
+        : ["Pairs", `${off.length} of ${measured.length}`, off.length ? "red" : "green", off.length ? "too close" : "kept apart"],
+  ];
+  $("stats").innerHTML = stats.map(([label, big, cls, small, title]) =>
+    `<div class="stat"${title ? ` title="${esc(title)}"` : ""}><small>${label}</small><b class="${cls}">${esc(big)}</b><small>${esc(small)}</small></div>`).join("");
+
+  $("s-pairs-title").textContent = `Pairs with /${t.ipa}/`;
+  renderContrastRows($("s-pairs"), rel, "Not commonly confused with another vowel here.");
+
+  // leaderboard: every player's best for this sound
+  $("board-title").textContent = `Leaderboard /${t.ipa}/`;
+  const board = $("board");
+  board.replaceChildren();
+  const ranked = [...state.players].sort((a, b) => (b.stats[t.id]?.best || 0) - (a.stats[t.id]?.best || 0));
+  const top = ranked[0]?.stats[t.id]?.best || 0;
+  for (const q of ranked) {
+    const best = q.stats[t.id]?.best;
+    const li = document.createElement("li");
+    li.className = q.id === p?.id ? "me" : "";
+    li.innerHTML = `<span></span><span class="n"></span>`;
+    li.firstChild.textContent = `${best && best === top ? "👑 " : ""}${q.name}`;
+    li.lastChild.textContent = best ? best : "—";
+    li.title = q.stats[t.id]?.attempts ? plural(q.stats[t.id].attempts, "attempt") : "no attempts yet";
+    board.append(li);
+  }
+  if (!ranked.length) board.innerHTML = `<li class="hint">No players yet.</li>`;
+
+  renderSentence();
+  updateBestButton();
+}
+
 async function newSentence() {
+  if (rec || state.analyzing || !state.selected) return;
   const ex = state.sentence?.vowel === state.selected.id ? `&exclude=${state.sentence.id}` : "";
-  state.sentence = await (await fetch(`/api/sentence?vowel=${state.selected.id}${ex}`)).json();
+  const vid = state.selected.id;
+  const s = await (await fetch(`/api/sentence?vowel=${vid}${ex}`)).json();
+  if (state.selected?.id !== vid) return; // moved on meanwhile
+  state.sentence = s;
   stopPlayback();
   clearReading();
   state.result = null;
   $("result").hidden = true;
   $("status").textContent = "";
-  renderSentence();
-  drawChart();
+  renderAll();
 }
 
 function renderSentence() {
   const box = $("sentence");
   box.replaceChildren();
-  updateBestButton();
   if (!state.sentence) return;
   const byIdx = new Map();
   if (state.result) {
@@ -333,7 +516,7 @@ function renderResult() {
     ? `New personal best for ${state.player.name}! Recording saved (▶ My best).`
     : r.new_sentence_best
       ? `Your best take of this sentence so far — saved (▶ My best). Best for /${state.selected.ipa}/: ${r.best}`
-      : `${state.player.name}'s best: ${r.best} · ${r.attempts} attempt${r.attempts === 1 ? "" : "s"}`;
+      : `${state.player.name}'s best: ${r.best} · ${plural(r.attempts, "attempt")}`;
   $("best").classList.toggle("new-best", r.new_best || r.new_sentence_best);
   renderChecks(r);
   const list = $("words");
@@ -351,8 +534,6 @@ function renderResult() {
     list.append(li);
   }
   $("result").hidden = false;
-  renderSentence();
-  drawChart();
 }
 
 // score breakdown: vowel position, then the extra checks that apply to this vowel
@@ -367,7 +548,7 @@ function renderChecks(r) {
   if (r.reduction) rows.push({ label: "Weak syllables", ...r.reduction,
     text: r.reduction.scored ? r.reduction.hint : `${r.reduction.hint} (Shown only: not counted in the score.)` });
   // vowel length before voiced vs voiceless endings (app/voicing.py): one sentence is too few words to
-  // judge, so it's shown as a number, not scored -- the Voicing meter in the contrasts tab judges
+  // judge, so it's shown as a number, not scored -- the Voicing meter in My sounds judges
   if (r.voicing) rows.push({ label: "Voicing", value: `${r.voicing.times.toFixed(2)}×`, color: "info",
     text: r.voicing.hint });
   const list = $("checks");
@@ -382,26 +563,31 @@ function renderChecks(r) {
     list.append(li);
   }
 }
-const colorOf = (score) => (score >= 67 ? "green" : score >= 33 ? "yellow" : "red"); // z 2 / 3 on the score curve
+
+// How to make it: open or folded, remembered
+$("how").open = localStorage.getItem(KEY.how) !== "0";
+$("how").addEventListener("toggle", () => localStorage.setItem(KEY.how, $("how").open ? "1" : "0"));
+$("back").addEventListener("click", () => go(null));
 
 // ---------- model reading (pre-generated, see scripts/make_audio.py) ----------
 
 const modelAudio = new Audio();
 modelAudio.preservesPitch = true; // slowing down must not lower the voice (and its formants)
-const SPEED_KEY = "vowelCoach.listenSpeed";
+const SPEEDS = [0.5, 0.65, 0.8, 0.9, 1];
 
 function setSpeed(v) {
   const speed = Math.min(1, Math.max(0.5, Number(v) || 1));
-  $("speed").value = speed;
-  $("speed-out").textContent = `${speed.toFixed(2)}×`;
+  state.speed = speed;
   modelAudio.defaultPlaybackRate = modelAudio.playbackRate = speed;
-  if (typeof bestAudio !== "undefined") bestAudio.defaultPlaybackRate = bestAudio.playbackRate = speed;
-  localStorage.setItem(SPEED_KEY, speed);
+  bestAudio.defaultPlaybackRate = bestAudio.playbackRate = speed;
+  localStorage.setItem(KEY.speed, speed);
+  renderMenus();
 }
 modelAudio.addEventListener("ended", () => { $("play").textContent = "▶ Listen"; });
 modelAudio.addEventListener("pause", () => { $("play").textContent = "▶ Listen"; });
 
 function togglePlay() {
+  if (!state.sentence) return;
   if (!modelAudio.paused) { modelAudio.pause(); return; }
   if (!bestAudio.paused) bestAudio.pause();
   // no child voice: kids hear the female reading
@@ -409,7 +595,7 @@ function togglePlay() {
   const src = `audio/${group}/${state.sentence.id}.flac`;
   if (!modelAudio.src.endsWith(src)) modelAudio.src = src;
   modelAudio.currentTime = 0;
-  modelAudio.playbackRate = Number($("speed").value);
+  modelAudio.playbackRate = state.speed;
   modelAudio.play().then(() => { $("play").textContent = "■ Stop"; })
     .catch(() => { $("status").textContent = "No model reading for this sentence yet."; });
   showReading();
@@ -473,7 +659,7 @@ function toggleBest() {
   const src = `/api/players/${state.player.id}/recordings/${state.sentence.id}?v=${encodeURIComponent(b.at)}`;
   if (!bestAudio.src.endsWith(src)) bestAudio.src = src;
   bestAudio.currentTime = 0;
-  bestAudio.playbackRate = Number($("speed").value);
+  bestAudio.playbackRate = state.speed;
   bestAudio.play().then(() => { $("play-best").textContent = "■ Stop"; })
     .catch(() => { $("status").textContent = "Couldn't play your recording."; });
 }
@@ -481,6 +667,16 @@ function toggleBest() {
 // ---------- recording (raw PCM -> WAV, no codecs) ----------
 
 let rec = null;
+
+// the one primary action: ● Record -> ■ Stop -> Analyzing… -> ● Try again
+function updateRec() {
+  const b = $("rec");
+  b.classList.toggle("recording", Boolean(rec));
+  b.disabled = state.analyzing;
+  b.textContent = rec ? "■ Stop" : state.analyzing ? "Analyzing…" : state.result ? "● Try again" : "● Record";
+  b.title = state.player ? "" : "Add or pick a player first (👤 menu)";
+  $("new-sentence").disabled = Boolean(rec) || state.analyzing;
+}
 
 async function startRecording() {
   stopPlayback(); // the mic would pick it up
@@ -498,9 +694,8 @@ async function startRecording() {
   mute.gain.value = 0;
   src.connect(node).connect(mute).connect(ctx.destination);
   rec = { stream, ctx, chunks, timer: setTimeout(stopRecording, MAX_RECORD_SEC * 1000) };
-  $("rec").textContent = "■ Stop";
-  $("rec").classList.add("recording");
-  $("status").textContent = "Recording… read the sentence, then press Stop.";
+  updateRec();
+  $("status").textContent = "Recording… read the sentence, then press Stop (or Space).";
 }
 
 async function stopRecording() {
@@ -511,9 +706,6 @@ async function stopRecording() {
   stream.getTracks().forEach((t) => t.stop());
   const rate = ctx.sampleRate;
   await ctx.close();
-  $("rec").textContent = "● Record";
-  $("rec").classList.remove("recording");
-
   const wav = encodeWav(chunks, rate);
   await analyze(wav);
 }
@@ -533,7 +725,8 @@ function encodeWav(chunks, rate) {
 
 async function analyze(wav) {
   $("status").textContent = "Analyzing… (first run loads the speech model)";
-  $("rec").disabled = true;
+  state.analyzing = true;
+  updateRec();
   try {
     const form = new FormData();
     form.append("audio", wav, "take.wav");
@@ -552,42 +745,49 @@ async function analyze(wav) {
     hist.length = Math.min(hist.length, FADE_ATTEMPTS + 1);
     $("status").textContent = "";
     renderResult();
-    renderPlayers();
-    loadContrasts();
   } catch (e) {
     $("status").textContent = `Error: ${e.message}`;
   } finally {
-    $("rec").disabled = !state.player;
+    state.analyzing = false;
+    renderAll();
+    loadPlayerData(); // the map, pairs and voicing now include these words
   }
 }
 
-// ---------- wiring ----------
+function toggleRecord() {
+  if (!state.player) { $("status").textContent = "Add or pick a player first (👤 menu at the top right)."; return; }
+  if (state.analyzing) return;
+  if (rec) { stopRecording(); return; }
+  if (state.result) { // Try again: clear this result first
+    state.result = null;
+    $("result").hidden = true;
+    renderSentence();
+    drawChart();
+  }
+  startRecording().catch((e) => { $("status").textContent = `Microphone error: ${e.message}`; updateRec(); });
+}
 
-$("rec").addEventListener("click", () => {
-  if (!state.player) { $("status").textContent = "Pick a player first."; return; }
-  if (rec) stopRecording();
-  else startRecording().catch((e) => { $("status").textContent = `Microphone error: ${e.message}`; });
-});
-$("retry").addEventListener("click", () => {
-  state.result = null; $("result").hidden = true; renderSentence(); drawChart(); startRecording();
-});
+$("rec").addEventListener("click", toggleRecord);
 $("new-sentence").addEventListener("click", newSentence);
 $("play").addEventListener("click", togglePlay);
 $("play-best").addEventListener("click", toggleBest);
-// "Try again" sits in the command panel: show it exactly while there is a result to retry
-new MutationObserver(() => { $("retry").hidden = $("result").hidden; })
-  .observe($("result"), { attributes: true, attributeFilter: ["hidden"] });
-$("speed").addEventListener("input", (e) => setSpeed(e.target.value));
-setSpeed(localStorage.getItem(SPEED_KEY) ?? 1);
-// forget the earlier attempts' dots/arrows for this vowel (and the model reading's); scores stay
-$("clear-dots").addEventListener("click", () => {
+// Space records / stops in the sound view, unless a control that takes Space has the focus
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" || !state.selected || !$("player-dialog").hidden || !$("info-dialog").hidden) return;
+  if (e.target.closest?.("button, input, select, textarea, summary, [role=button]")) return;
+  e.preventDefault();
+  toggleRecord();
+});
+
+// forget the earlier attempts' dots/arrows for this sound (and the model reading's); scores stay
+function clearAttempts() {
   if (state.player && state.selected) delete state.history[state.player.id]?.[state.selected.id];
   clearReading();
   hideTip();
   drawChart();
-});
+}
 
-// ---------- players ----------
+// ---------- players: the 👤 menu and the player dialog ----------
 
 // a short-lived version kept players in the browser; fold anything it saved back into the server
 async function mergeBrowserPlayers() {
@@ -604,81 +804,55 @@ async function mergeBrowserPlayers() {
 async function loadPlayers() {
   await mergeBrowserPlayers();
   state.players = await (await fetch("/api/players")).json();
-  const saved = localStorage.getItem(PLAYER_KEY);
+  const saved = localStorage.getItem(KEY.player);
   state.player = state.players.find((p) => p.id === saved) || null;
   if (!state.players.length) openPlayerForm();
-  renderPlayers();
 }
 
 async function selectPlayer(p, forceReload = false) {
-  if (rec) return; // don't switch mid-recording
+  if (rec || state.analyzing) return; // don't switch mid-recording
   const voiceChanged = forceReload || voice() !== p.voice;
   state.player = p;
-  localStorage.setItem(PLAYER_KEY, p.id);
+  localStorage.setItem(KEY.player, p.id);
   state.result = null;
   $("result").hidden = true;
   $("status").textContent = "";
-  renderPlayers();
-  loadContrasts();
+  state.vowelMap = null;
+  state.contrasts = [];
   if (voiceChanged) await loadTargets(); // kids/women/men have different target positions
-  else { drawChart(); renderSentence(); }
+  renderAll();
+  loadPlayerData();
 }
 
-function renderPlayers() {
-  const list = $("players");
-  list.replaceChildren();
-  const v = state.selected;
-  $("players-vowel").textContent = v ? `high scores for /${v.ipa}/` : "pick a vowel to see high scores";
-  const top = v ? Math.max(0, ...state.players.map((p) => p.stats[v.id]?.best || 0)) : 0;
-
-  for (const p of state.players) {
-    const st = v && p.stats[v.id];
-    const active = state.player?.id === p.id;
-    const li = document.createElement("li");
-    li.className = "player" + (active ? " active" : "");
-    li.innerHTML = `
-      <button class="pick" aria-pressed="${active}">
-        <span class="avatar"></span>
-        <span class="who"><b></b><small></small></span>
-        <span class="best"></span>
-      </button>
-      <button class="icon edit" title="Edit player" aria-label="Edit player">✎</button>
-      <button class="icon del" title="Delete player" aria-label="Delete player">×</button>`;
-    const avatar = li.querySelector(".avatar");
-    avatar.textContent = p.name.slice(0, 1).toUpperCase();
-    avatar.dataset.voice = p.voice;
-    li.querySelector(".who b").textContent = p.name;
-    li.querySelector(".who small").textContent = `${p.age} · ${p.sex}`;
-    const best = li.querySelector(".best");
-    if (st?.attempts) {
-      best.textContent = `${top > 0 && st.best === top ? "👑 " : ""}${st.best}`;
-      best.title = `${st.attempts} attempt${st.attempts === 1 ? "" : "s"}`;
-    } else best.textContent = v ? "—" : "";
-    li.querySelector(".pick").addEventListener("click", () => selectPlayer(p));
-    li.querySelector(".edit").addEventListener("click", () => openPlayerForm(p));
-    li.querySelector(".del").addEventListener("click", () => deletePlayer(p));
-    list.append(li);
+function renderPlayerMenu() {
+  const p = state.player;
+  $("player-title").textContent = p ? `👤 ${p.name} ▾` : "👤 Add player ▾";
+  const items = state.players.map((q) => ({
+    html: `<span class="avatar" data-voice="${q.voice}">${esc(q.name.slice(0, 1).toUpperCase())}</span>${esc(q.name)} <small>· ${q.age} ${q.sex}</small>`,
+    on: q.id === p?.id, action: () => selectPlayer(q) }));
+  if (items.length) items.push("sep");
+  items.push({ text: "New player…", action: () => openPlayerForm() });
+  if (p) {
+    items.push({ text: `Edit ${p.name}…`, action: () => openPlayerForm(p) });
+    items.push({ text: `Delete ${p.name}…`, action: () => deletePlayer(p) });
   }
-  if (!rec) $("rec").disabled = !state.player;
-  $("who-practices").textContent = state.player ? `Playing: ${state.player.name}.` : "Pick a player to start.";
+  fillMenu($("menu-player"), items);
 }
 
 function openPlayerForm(p = null) {
   const f = $("player-form");
-  f.hidden = false;
+  $("player-dialog").hidden = false;
   f.dataset.editing = p?.id || "";
   f.elements.name.value = p?.name || "";
   f.elements.sex.value = p?.sex || "female";
   f.elements.age.value = p?.age || "adult";
   $("player-form-title").textContent = p ? `Edit ${p.name}` : "New player";
   $("player-error").textContent = "";
-  $("add-player").hidden = true;
   f.elements.name.focus();
 }
 
 function closePlayerForm() {
-  $("player-form").hidden = true;
-  $("add-player").hidden = false;
+  $("player-dialog").hidden = true;
 }
 
 async function savePlayer(e) {
@@ -700,10 +874,11 @@ async function savePlayer(e) {
   // a new player, or an edit of the active one, becomes the active player
   if (!id || state.player?.id === id) {
     await selectPlayer(data, Boolean(id)); // edited: sex/age may have changed the targets
-  } else renderPlayers();
+  } else renderAll();
 }
 
 async function deletePlayer(p) {
+  if (rec || state.analyzing) return;
   if (!confirm(`Delete ${p.name} and all their high scores?`)) return;
   const res = await fetch(`/api/players/${p.id}`, { method: "DELETE" });
   if (!res.ok) return;
@@ -711,59 +886,35 @@ async function deletePlayer(p) {
   delete state.history[p.id];
   if (state.player?.id === p.id) {
     state.player = null;
-    localStorage.removeItem(PLAYER_KEY);
-    loadContrasts(); // hides the card
+    localStorage.removeItem(KEY.player);
+    state.vowelMap = null;
+    state.contrasts = [];
     state.result = null;
     $("result").hidden = true;
   }
-  renderPlayers();
-  drawChart();
+  renderAll();
 }
 
-$("add-player").addEventListener("click", () => openPlayerForm());
 $("player-cancel").addEventListener("click", closePlayerForm);
+$("player-close").addEventListener("click", closePlayerForm);
 $("player-form").addEventListener("submit", savePlayer);
 
-// ---------- vowel contrasts (app/contrast.py): the player's own pairs, e.g. "sheep" vs "ship" ----------
+// ---------- the player's map, pairs and voicing (app/vowelmap.py, app/contrast.py, app/voicing.py) ----------
 
-// Practice and Vowel contrasts are two tabs of one window; the last one picked is remembered
-const TAB_KEY = "vowelCoach.tab";
-let tabChosen = false; // the user (or picking a vowel) chose a tab this visit: don't restore the saved one
-
-function showTab(id) {
-  for (const t of document.querySelectorAll('#panel [role="tab"]')) {
-    const on = t.id === id;
-    t.setAttribute("aria-selected", String(on));
-    $(t.getAttribute("aria-controls")).hidden = !on;
-  }
-}
-for (const t of document.querySelectorAll('#panel [role="tab"]')) {
-  t.addEventListener("click", () => { tabChosen = true; showTab(t.id); localStorage.setItem(TAB_KEY, t.id); });
+async function loadPlayerData() {
+  const id = state.player?.id;
+  if (!id) { state.vowelMap = null; state.contrasts = []; renderAll(); return; }
+  const [m, c] = await Promise.all([fetch(`/api/players/${id}/vowel-map`), fetch(`/api/players/${id}/contrasts`)]);
+  if (id !== state.player?.id) return; // switched player meanwhile
+  state.vowelMap = m.ok ? await m.json() : null;
+  state.contrasts = c.ok ? await c.json() : [];
+  renderAll();
 }
 
-async function loadContrasts() {
-  loadVowelMap();
-  const tab = $("tab-contrasts");
-  if (!state.player) {
-    tab.hidden = true; state.contrasts = [];
-    if (tab.getAttribute("aria-selected") === "true") showTab("tab-practice");
-    return;
-  }
-  const res = await fetch(`/api/players/${state.player.id}/contrasts`);
-  state.contrasts = res.ok ? await res.json() : [];
-  tab.hidden = false;
-  if (localStorage.getItem(TAB_KEY) === "tab-contrasts" && !tabChosen) showTab("tab-contrasts");
-  renderContrasts();
-}
-
-function renderContrasts() {
-  const measured = state.contrasts.filter((c) => c.ratio != null);
-  const weak = measured.filter((c) => c.color !== "green").length;
-  $("contrasts-sub").textContent = !measured.length ? "practise more vowels to measure"
-    : weak ? `${weak} of ${measured.length} pairs too close` : `all ${measured.length} measured pairs apart`;
-  const ul = $("contrasts");
-  ul.innerHTML = "";
-  for (const c of state.contrasts) {
+function renderContrastRows(ul, rows, empty = "") {
+  ul.replaceChildren();
+  if (!rows.length && empty) { ul.innerHTML = `<li class="hint empty">${esc(empty)}</li>`; return; }
+  for (const c of rows) {
     const li = document.createElement("li");
     li.title = c.hint;
     const has = c.ratio != null;
@@ -801,70 +952,121 @@ function drawContrastFocus(svg, x, y) {
   }
 }
 
-// ---------- the player's vowel map (app/vowelmap.py): each vowel's average vs. the native target ----------
+// ---------- menu bar (XP style): Go, View, Options, Help, and the player menu ----------
 
-const mapShown = () => (state.showMap && state.vowelMap?.vowels.filter((v) => v.score != null)) || [];
-
-async function loadVowelMap() {
-  const id = state.player?.id;
-  const res = id ? await fetch(`/api/players/${id}/vowel-map`) : null;
-  if (id !== state.player?.id) return; // switched player meanwhile
-  state.vowelMap = res?.ok ? await res.json() : null;
-  renderMapControls();
-  drawChart();
-}
-
-function renderMapControls() {
-  const m = state.vowelMap;
-  $("map-controls").hidden = !m;
-  $("show-map").checked = state.showMap;
-  const n = m ? m.vowels.filter((v) => v.score != null).length : 0;
-  $("show-map").nextElementSibling.textContent = `My vowel map (${n}/${m?.vowels.length || 0})`;
-  const w = m?.weakest, t = w && state.targets.find((x) => x.id === w.id);
-  const btn = $("practise-weakest");
-  btn.hidden = !t;
-  if (t) { btn.textContent = `Practise /${t.ipa}/`; btn.title = w.reason; }
-}
-
-$("show-map").addEventListener("change", (e) => {
-  state.showMap = e.target.checked;
-  localStorage.setItem("vowelCoach.showMap", state.showMap ? "1" : "0");
-  hideTip();
-  drawChart();
-});
-$("practise-weakest").addEventListener("click", () => {
-  const t = state.targets.find((x) => x.id === state.vowelMap?.weakest?.id);
-  if (t && !rec) selectVowel(t);
-});
-
-// a dashed line from the native target to the player's average, which is a diamond in its score colour
-function drawVowelMap(svg, x, y) {
-  const targets = Object.fromEntries(state.targets.map((t) => [t.id, t]));
-  for (const v of mapShown()) {
-    const t = targets[v.id];
-    if (!t) continue;
-    const px = x(v.f2), py = y(v.f1), sel = state.selected?.id === v.id;
-    const g = el("g", { class: `map ${v.color}${sel ? " selected" : ""}` }, svg);
-    el("line", { class: "map-line", x1: x(t.f2), y1: y(t.f1), x2: px, y2: py }, g);
-    const d = el("rect", { class: "map-pt", x: px - 5, y: py - 5, width: 10, height: 10,
-      transform: `rotate(45 ${px} ${py})` }, g);
-    el("text", { class: "map-label", x: px + 10, y: py - 8 }, g).textContent = v.ipa;
-    const hint = v.hint === "On target." ? "On target." : esc(v.hint);
-    d.addEventListener("mouseenter", () => tipAt(d,
-      `<b>Your /${esc(v.ipa)}/</b> · ${v.score}/100 · average of ${v.words} words` +
-      `<br>F1 ${v.f1} Hz · F2 ${v.f2} Hz (native ${v.native[0]} · ${v.native[1]})<br>${hint}`));
-    d.addEventListener("mouseleave", hideTip);
-    d.addEventListener("click", () => { if (!rec) selectVowel(t); });
+// items: {text | html, action, on (● radio), check (✓), disabled, title} or "sep" or {head: "…"}
+function fillMenu(drop, items) {
+  drop.replaceChildren();
+  for (const it of items) {
+    const e = document.createElement(it === "sep" ? "hr" : it.head ? "div" : "button");
+    if (it === "sep") { drop.append(e); continue; }
+    if (it.head) { e.className = "head"; e.textContent = it.head; drop.append(e); continue; }
+    e.type = "button";
+    e.setAttribute("role", it.on != null ? "menuitemradio" : it.check != null ? "menuitemcheckbox" : "menuitem");
+    if (it.on) e.classList.add("on");
+    if (it.check) e.classList.add("chk");
+    if (it.on != null) e.setAttribute("aria-checked", String(Boolean(it.on)));
+    if (it.check != null) e.setAttribute("aria-checked", String(Boolean(it.check)));
+    if (it.html) e.innerHTML = it.html; else e.textContent = it.text;
+    if (it.title) e.title = it.title;
+    e.disabled = Boolean(it.disabled);
+    e.addEventListener("click", () => { closeMenus(); it.action?.(); });
+    drop.append(e);
   }
 }
 
+const STRICTNESS_HINT = {
+  lenient: "Widest targets: native readers average ~86 per word, but a wrong vowel can still score ~56.",
+  balanced: "Native readers average ~73 per word; a wrong vowel ~36.",
+  strict: "Narrowest targets: native readers average ~65 per word; a wrong vowel ~27.",
+};
+
+function renderMenus() {
+  const busy = Boolean(rec) || state.analyzing;
+  const w = state.player && state.vowelMap?.weakest, wt = w && state.targets.find((t) => t.id === w.id);
+  const recent = JSON.parse(localStorage.getItem(KEY.recent) || "[]")
+    .map((id) => state.targets.find((t) => t.id === id)).filter(Boolean);
+  fillMenu($("menu-go"), [
+    { text: "My sounds", action: () => go(null), disabled: busy },
+    { text: wt ? `Practise next (/${wt.ipa}/)` : "Practise next", action: () => go(wt?.id), disabled: busy || !wt },
+    ...(recent.length ? ["sep", { head: "Recent" },
+      ...recent.map((t) => ({ text: `/${t.ipa}/ ${t.keyword}`, action: () => go(t.id), disabled: busy }))] : []),
+  ]);
+  fillMenu($("menu-view"), [
+    { text: "Clear earlier attempts", action: clearAttempts, disabled: !state.selected,
+      title: "Remove earlier dots and arrows for this sound from the chart (scores are kept)" },
+    { text: "“How to make it”", check: $("how").open, disabled: !state.selected,
+      action: () => { $("how").open = !$("how").open; renderMenus(); } },
+  ]);
+  fillMenu($("menu-options"), [
+    { head: "Strictness (everyone's scores)" },
+    ...["lenient", "balanced", "strict"].map((lv) => ({ text: lv[0].toUpperCase() + lv.slice(1), on: state.strictness === lv,
+      title: STRICTNESS_HINT[lv], disabled: busy, action: () => changeStrictness(lv) })),
+    "sep", { head: "Listen speed (pitch is kept)" },
+    ...SPEEDS.map((s) => ({ text: `${s}×`, on: Math.abs(state.speed - s) < 0.01, action: () => setSpeed(s) })),
+  ]);
+  fillMenu($("menu-help"), [
+    { text: "How to practise", action: () => showInfo("How to practise", HELP.practise) },
+    { text: "What the scores mean", action: () => showInfo("What the scores mean", HELP.scores) },
+    { text: "Keyboard", action: () => showInfo("Keyboard", HELP.keys) },
+  ]);
+}
+
+const HELP = {
+  practise: `<p><b>My sounds</b> shows your vowel map: each ◆ is your average of a vowel, joined to the native
+    target. <b>Practise next</b> picks the sound that's furthest off (or one not on your map yet).</p>
+    <p>On a sound's page: read <b>How to make it</b>, press <b>▶ Listen</b> for a model reading, then
+    <b>● Record</b>, read the sentence aloud at a natural pace and press <b>■ Stop</b>. Your words appear as dots
+    on the chart; the green ellipse is where native speakers say it.</p>`,
+  scores: `<p>Each scored word gets 0–100 from how far it sits from the native target (green = inside the
+    ellipse). A sentence's score adds the glide (diphthongs), r-colour (/ɝ/), vowel length and weak syllables
+    where they apply. Strictness (Options) widens or narrows the targets for everyone.</p>
+    <p><b>Pairs</b> compare your own two vowels, e.g. “sheep” and “ship”: 1.0× = as far apart as native
+    readers, 0 = merged.</p>`,
+  keys: `<p><kbd>Space</kbd> — record / stop (on a sound's page)<br><kbd>Tab</kbd>, <kbd>Enter</kbd> — move
+    between and pick sounds on the chart<br>Browser <b>Back</b> — return to My sounds</p>`,
+};
+
+function showInfo(title, html) {
+  $("info-title").textContent = title;
+  $("info-body").innerHTML = html;
+  $("info-dialog").hidden = false;
+  $("info-dialog").querySelector("button.info-close:not([aria-label])").focus();
+}
+for (const b of document.querySelectorAll(".info-close")) b.addEventListener("click", () => { $("info-dialog").hidden = true; });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  closeMenus();
+  $("info-dialog").hidden = true;
+  if (state.players.length) closePlayerForm();
+});
+
+function closeMenus() {
+  for (const m of document.querySelectorAll(".menu.open")) m.classList.remove("open");
+}
+for (const m of document.querySelectorAll(".menubar .menu")) {
+  const title = m.querySelector(".menu-title");
+  title.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = m.classList.contains("open") && Date.now() - (Number(m.dataset.hoverOpened) || 0) > 400;
+    closeMenus();
+    if (!open) { renderMenus(); renderPlayerMenu(); m.classList.add("open"); }
+  });
+  // like Windows: once a menu is open, hovering another title opens that one
+  title.addEventListener("mouseenter", () => {
+    if (document.querySelector(".menu.open") && !m.classList.contains("open")) {
+      closeMenus(); renderMenus(); renderPlayerMenu();
+      m.classList.add("open"); m.dataset.hoverOpened = Date.now();
+    }
+  });
+}
+document.addEventListener("click", (e) => { if (!e.target.closest(".menubar")) closeMenus(); });
+
 // ---------- XP windows: Minimize folds a window to its title bar (remembered), Maximize fills the screen ----------
 
-for (const win of document.querySelectorAll(".window[id]")) {
+for (const win of document.querySelectorAll("main > .window[id]")) {
   const key = `vowelCoach.min.${win.id}`;
-  const saved = localStorage.getItem(key);
-  const min = saved === "1";
-  win.classList.toggle("minimized", min);
+  win.classList.toggle("minimized", localStorage.getItem(key) === "1");
   const minBtn = win.querySelector('.title-bar-controls [aria-label="Minimize"]');
   minBtn?.addEventListener("click", () => {
     localStorage.setItem(key, win.classList.toggle("minimized") ? "1" : "0");
@@ -880,49 +1082,44 @@ for (const win of document.querySelectorAll(".window[id]")) {
   if (maxBtn) win.querySelector(".title-bar").addEventListener("dblclick", toggleMax);
 }
 
-
 // ---------- strictness (app-wide; scores and bests are kept per level) ----------
 
-const STRICTNESS_HINT = {
-  lenient: "Widest targets: native readers average ~86 per word, but a wrong vowel can still score ~56.",
-  balanced: "Native readers average ~73 per word; a wrong vowel ~36.",
-  strict: "Narrowest targets: native readers average ~65 per word; a wrong vowel ~27.",
-};
-
-function showStrictness(level) {
-  state.strictness = level;
-  $("strictness").value = level;
-  $("strictness").title = STRICTNESS_HINT[level] || "";
+async function loadSettings() {
+  state.strictness = (await (await fetch("/api/settings")).json()).strictness;
 }
 
-async function loadSettings() {
-  const s = await (await fetch("/api/settings")).json();
-  showStrictness(s.strictness);
+async function loadTargets() {
+  state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
+  if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id) || null;
+  state.result = null;
+  $("result").hidden = true;
+  clearReading();
 }
 
 // another level: other targets (ellipses), other bests; earlier dots were coloured by the old level
 async function syncStrictness(level) {
-  showStrictness(level);
+  state.strictness = level;
   state.history = {};
   state.players = await (await fetch("/api/players")).json();
   state.player = state.players.find((p) => p.id === state.player?.id) || state.player;
   state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
   if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id);
-  renderPlayers();
-  updateBestButton();
 }
 
-$("strictness").addEventListener("change", async (e) => {
-  if (rec) { e.target.value = state.strictness; return; } // not mid-recording
-  const level = e.target.value;
+async function changeStrictness(level) {
+  if (rec || state.analyzing || level === state.strictness) return;
   const res = await fetch("/api/settings", {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ strictness: level }),
   });
-  if (!res.ok) { e.target.value = state.strictness; return; }
+  if (!res.ok) return;
   stopPlayback();
   await syncStrictness(level);
-  await loadTargets(); // clears the result and the model reading (scored at the old level), redraws
-  loadVowelMap(); // coloured against the new level's targets
-});
+  await loadTargets(); // clears the result and the model reading (scored at the old level)
+  renderAll();
+  loadPlayerData(); // the map is coloured against the new level's targets
+}
 
-loadSettings().then(loadPlayers).then(loadTargets).then(loadContrasts);
+// ---------- start ----------
+
+setSpeed(localStorage.getItem(KEY.speed) ?? 1);
+loadSettings().then(loadPlayers).then(loadTargets).then(() => { route(); loadPlayerData(); });

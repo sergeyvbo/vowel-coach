@@ -9,10 +9,10 @@
 </head>
 <body>
   <main>
-    <!-- the vowel chart -->
+    <!-- the vowel chart: the player's vowel map in the overview, one sound and its neighbours in the sound view -->
     <div id="chart-window" class="window">
       <div class="title-bar">
-        <div class="title-bar-text"><span class="app-icon" aria-hidden="true">🗣</span> Vowel Chart — Vowel Coach</div>
+        <div class="title-bar-text"><span class="app-icon" aria-hidden="true">🗣</span> Vowel Chart — <span id="chart-title">your vowel map</span></div>
         <div class="title-bar-controls">
           <button aria-label="Minimize" title="Minimize"></button>
           <button aria-label="Maximize" title="Maximize"></button>
@@ -23,134 +23,140 @@
         <div id="tooltip" hidden></div>
       </div>
       <div class="status-bar">
-        <p class="status-bar-field">Pick a vowel on the chart, read the sentence aloud, see where your vowels land.</p>
-        <p class="status-bar-field">General American</p>
+        <p class="status-bar-field" id="chart-status"></p>
+        <p class="status-bar-field" id="chart-level">General American</p>
       </div>
     </div>
 
-    <div class="side">
-      <div id="players-card" class="window">
-        <div class="title-bar">
-          <div class="title-bar-text"><span class="app-icon" aria-hidden="true">👥</span> Players</div>
-          <div class="title-bar-controls"><button aria-label="Minimize" title="Minimize"></button></div>
-        </div>
-        <div class="window-body">
-          <p class="caption"><small id="players-vowel"></small></p>
-          <ul id="players" class="listbox"></ul>
-          <button id="add-player">Add player…</button>
-
-          <form id="player-form" hidden autocomplete="off">
-            <fieldset>
-              <legend id="player-form-title">New player</legend>
-              <div class="field-row">
-                <label for="pf-name">Name:</label>
-                <input id="pf-name" name="name" type="text" maxlength="30" required>
-              </div>
-              <div class="field-row">
-                <span class="field-label">Sex:</span>
-                <input id="pf-female" type="radio" name="sex" value="female"><label for="pf-female">Female</label>
-                <input id="pf-male" type="radio" name="sex" value="male"><label for="pf-male">Male</label>
-              </div>
-              <div class="field-row">
-                <span class="field-label">Age:</span>
-                <input id="pf-adult" type="radio" name="age" value="adult"><label for="pf-adult">Adult</label>
-                <input id="pf-kid" type="radio" name="age" value="kid"><label for="pf-kid">Kid</label>
-              </div>
-              <p id="player-error" class="error"></p>
-              <div class="field-row buttons">
-                <button type="submit">OK</button>
-                <button type="button" id="player-cancel">Cancel</button>
-              </div>
-            </fieldset>
-          </form>
-        </div>
+    <!-- the app: a menu bar and two views, "My sounds" (overview) and one sound -->
+    <div id="app" class="window">
+      <div class="title-bar">
+        <div class="title-bar-text"><span class="app-icon" aria-hidden="true">🎤</span> <span id="app-title">Vowel Coach</span></div>
+        <div class="title-bar-controls"><button aria-label="Minimize" title="Minimize"></button></div>
       </div>
+      <div class="window-body">
+        <nav class="menubar" id="menubar" aria-label="Menu">
+          <div class="menu"><button class="menu-title" aria-haspopup="true">Go</button><div class="drop" id="menu-go" role="menu"></div></div>
+          <div class="menu"><button class="menu-title" aria-haspopup="true">View</button><div class="drop" id="menu-view" role="menu"></div></div>
+          <div class="menu"><button class="menu-title" aria-haspopup="true">Options</button><div class="drop" id="menu-options" role="menu"></div></div>
+          <div class="menu"><button class="menu-title" aria-haspopup="true">Help</button><div class="drop" id="menu-help" role="menu"></div></div>
+          <div class="menu player-menu"><button class="menu-title" id="player-title" aria-haspopup="true"></button><div class="drop" id="menu-player" role="menu"></div></div>
+        </nav>
 
-      <div id="panel" class="window">
-        <div class="title-bar">
-          <div class="title-bar-text"><span class="app-icon" aria-hidden="true">🎤</span> Vowel Coach</div>
-          <div class="title-bar-controls"><button aria-label="Minimize" title="Minimize"></button></div>
-        </div>
-        <div class="window-body">
-          <menu role="tablist" aria-label="Practice and contrasts">
-            <button role="tab" id="tab-practice" aria-controls="practice-tab" aria-selected="true">Practice</button>
-            <button role="tab" id="tab-contrasts" aria-controls="contrasts-card" hidden>Vowel contrasts</button>
-          </menu>
-
-          <article role="tabpanel" id="practice-tab" aria-labelledby="tab-practice">
-            <!-- all practice commands in one place, above the sentence and results -->
-            <div id="commands" class="toolbar" hidden>
-              <div class="controls">
-                <button id="rec" class="primary">● Record</button>
-                <button id="retry" class="primary" hidden title="Clear this result and record again">Try again</button>
-                <button id="play" title="Hear a model reading (synthetic American voice)">▶ Listen</button>
-                <button id="play-best" title="Hear your best-scoring recording of this sentence" disabled>▶ My best</button>
-                <button id="new-sentence">New sentence</button>
-                <button id="clear-dots" title="Remove earlier dots and arrows for this vowel from the chart (scores are kept)">Clear chart</button>
-                <span id="map-controls" hidden>
-                  <input type="checkbox" id="show-map"><label for="show-map" title="Where your vowels sit on average (your last words of each), joined to the native targets">My vowel map</label>
-                  <button id="practise-weakest"></button>
-                </span>
-              </div>
-              <div class="panel-row">
-                <div class="field-row speed" title="Playback speed of the model reading and your best recording (pitch is kept)">
-                  <label for="speed">Listen speed:</label>
-                  <input id="speed" type="range" min="0.5" max="1" step="0.05" value="1">
-                  <output id="speed-out">1.00×</output>
-                </div>
-                <div class="field-row strictness">
-                  <label for="strictness">Strictness:</label>
-                  <select id="strictness" aria-label="Scoring strictness for everyone">
-                    <option value="lenient">Lenient</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="strict">Strict</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div id="intro">
-              <h2>Choose a vowel</h2>
-              <p>Click any vowel symbol on the chart. Front vowels are on the left, back vowels on the right;
-                 close (high) vowels at the top, open (low) at the bottom.</p>
-            </div>
-
-            <div id="practice" hidden>
-              <h2><span id="v-info" class="has-tip" tabindex="0" aria-describedby="v-how"><span id="v-ipa"></span> <small id="v-name"></small><span id="v-how" class="tip" role="tooltip"></span></span></h2>
-              <p class="hint"><span id="who-practices"></span> Read this sentence aloud at a natural pace. Highlighted words are scored; dotted ones should be short and weak.</p>
-              <p id="sentence" class="sunken"></p>
-              <p id="reading" hidden></p>
-              <p id="status" aria-live="polite"></p>
-
-              <div id="result" hidden>
-                <fieldset>
-                  <legend>Result</legend>
-                  <div class="result-head">
-                    <div class="score"><span id="score"></span><small>/100</small></div>
-                    <div class="score-side">
-                      <progress id="score-bar" max="100" value="0"></progress>
-                      <p id="best"></p>
-                    </div>
-                  </div>
-                  <ul id="checks"></ul>
-                </fieldset>
-                <ul id="words" class="sunken"></ul>
-              </div>
-            </div>
-          </article>
-
-          <article role="tabpanel" id="contrasts-card" aria-labelledby="tab-contrasts" hidden>
-            <h2>Do you keep these pairs apart? <small id="contrasts-sub"></small></h2>
-            <ul id="contrasts"></ul>
+        <!-- ===== view 1: My sounds ===== -->
+        <section class="view" id="overview">
+          <h2>My sounds <small id="ov-sub"></small></h2>
+          <div class="next">
+            <button class="big" id="go-next"></button>
+            <div id="next-why"></div>
+          </div>
+          <div class="tiles" id="tiles"></div>
+          <fieldset id="pairs-box">
+            <legend>Pairs &amp; voicing — do you keep these apart? <small id="contrasts-sub"></small></legend>
+            <ul class="contrasts" id="contrasts"></ul>
             <p class="hint">From your last words of each vowel, whatever the sentence. 1.0× = as far apart as native
               readers, 0 = merged. Hover a pair to see it on the chart. Voicing: how much longer your vowels are
               before b/d/g/v/z (“bag”) than before p/t/k/f/s (“back”); the bar is the share of the natives'
               difference.</p>
-          </article>
-        </div>
+          </fieldset>
+        </section>
+
+        <!-- ===== view 2: one sound — everything about mastering it ===== -->
+        <section class="view" id="sound" hidden>
+          <div class="crumbs"><button id="back">← My sounds</button></div>
+          <div class="sound-head"><span class="ipa" id="v-ipa"></span><span class="name" id="v-kw"></span><span class="ex" id="v-ex"></span></div>
+          <details class="how" id="how"><summary>How to make it</summary><p id="v-how"></p></details>
+
+          <div class="stats" id="stats"></div>
+
+          <div class="say">
+            <p id="sentence" class="sunken"></p>
+            <div class="say-tools">
+              <button id="play" title="Hear a model reading (synthetic American voice)">▶ Listen</button>
+              <button id="play-best" title="Hear your best-scoring recording of this sentence" disabled>▶ My best</button>
+            </div>
+          </div>
+          <p class="hint">Read the sentence aloud at a natural pace. Highlighted words are scored; dotted ones should be short and weak.</p>
+          <p id="reading" hidden></p>
+          <div class="recrow">
+            <button id="rec" class="big">● Record</button>
+            <button id="new-sentence">Next sentence ▸</button>
+            <span class="hint">or press <kbd>Space</kbd></span>
+          </div>
+          <p id="status" aria-live="polite"></p>
+
+          <div id="result" hidden>
+            <fieldset>
+              <legend>Result</legend>
+              <div class="result-head">
+                <div class="score"><span id="score"></span><small>/100</small></div>
+                <div class="score-side">
+                  <progress id="score-bar" max="100" value="0"></progress>
+                  <p id="best"></p>
+                </div>
+              </div>
+              <ul id="checks"></ul>
+            </fieldset>
+            <ul id="words" class="sunken"></ul>
+          </div>
+
+          <div class="two">
+            <fieldset><legend id="s-pairs-title">Pairs</legend><ul class="contrasts" id="s-pairs"></ul></fieldset>
+            <fieldset><legend id="board-title">Leaderboard</legend><ol class="board" id="board"></ol></fieldset>
+          </div>
+        </section>
+      </div>
+      <div class="status-bar">
+        <p class="status-bar-field" id="app-status"></p>
+        <p class="status-bar-field" id="app-level"></p>
       </div>
     </div>
   </main>
+
+  <!-- dialogs: XP windows over a dimmed desktop -->
+  <div class="modal" id="player-dialog" hidden>
+    <form id="player-form" class="window" autocomplete="off">
+      <div class="title-bar">
+        <div class="title-bar-text" id="player-form-title">New player</div>
+        <div class="title-bar-controls"><button type="button" aria-label="Close" id="player-close"></button></div>
+      </div>
+      <div class="window-body">
+        <div class="field-row">
+          <label for="pf-name">Name:</label>
+          <input id="pf-name" name="name" type="text" maxlength="30" required>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Sex:</span>
+          <input id="pf-female" type="radio" name="sex" value="female"><label for="pf-female">Female</label>
+          <input id="pf-male" type="radio" name="sex" value="male"><label for="pf-male">Male</label>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Age:</span>
+          <input id="pf-adult" type="radio" name="age" value="adult"><label for="pf-adult">Adult</label>
+          <input id="pf-kid" type="radio" name="age" value="kid"><label for="pf-kid">Kid</label>
+        </div>
+        <p class="hint">Sex and age pick the reference voices (men, women or children).</p>
+        <p id="player-error" class="error"></p>
+        <div class="field-row buttons">
+          <button type="submit">OK</button>
+          <button type="button" id="player-cancel">Cancel</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="info-dialog" hidden>
+    <div class="window">
+      <div class="title-bar">
+        <div class="title-bar-text" id="info-title"></div>
+        <div class="title-bar-controls"><button type="button" aria-label="Close" class="info-close"></button></div>
+      </div>
+      <div class="window-body">
+        <div id="info-body"></div>
+        <div class="field-row buttons"><button type="button" class="info-close">OK</button></div>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js" type="module"></script>
 </body>

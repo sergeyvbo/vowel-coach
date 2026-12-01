@@ -28,6 +28,16 @@ class PlayerMap(unittest.TestCase):
         self.assertIn("tongue", ih["hint"])
         self.assertEqual(m["weakest"]["id"], "ih")
 
+    def test_scatter_keeps_the_centre_but_lowers_consistency(self):
+        # words alternating far either side of the target: the average is on target, each word is not
+        i = get_target("ih", "man")
+        xs = [[i.f1 * k, i.f2] for k in (0.75, 1 / 0.75) * 3]
+        row = next(v for v in vowelmap.player_map({"ih": xs}, "man")["vowels"] if v["id"] == "ih")
+        self.assertEqual(row["color"], "green")
+        self.assertLess(row["consistency"], row["score"] - 20)
+        tight = next(v for v in vowelmap.player_map({"ih": around(i)}, "man")["vowels"] if v["id"] == "ih")
+        self.assertGreater(tight["consistency"], row["consistency"])
+
     def test_weakest_fills_the_map_when_all_green(self):
         m = vowelmap.player_map({"i": around(get_target("i", "man"))}, "man")
         w = m["weakest"]

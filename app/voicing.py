@@ -8,7 +8,7 @@ as log(vowel length / speaking rate), compared within each vowel -- same vowel, 
 pooled over vowels. The result is the share of the natives' effect: 1 = native-like, 0 = no
 difference, below 0 = the wrong way round.
 
-- Across sentences (the meter in the Vowel contrasts tab): the player's last words, scored by what
+- Across sentences (the meter under Pairs & voicing in My sounds): the player's last words, scored by what
   native readers reach from as few words (scripts/calibrate_sentences.py -> sentence_targets.json
   "voicing").
 - In one sentence (a row under the result): shown, not judged. A sentence has only a word or two of
@@ -96,6 +96,6 @@ def sentence_check(items: list[dict]) -> dict | None:
     q = lambda ws: ", ".join(f"“{w}”" for w in dict.fromkeys(ws))  # noqa: E731
     hint = (f"Your vowel in {q(vd)} was {times:.2f}× as long as in {q(vl)}; natives make it about"
             f" {_native():.1f}× before a voiced ending. One sentence is only a rough guide: see the Voicing"
-            f" meter in the Vowel contrasts tab.")
+            f" meter in My sounds.")
     return {"times": round(times, 2), "native": round(_native(), 2), "voiced": vd, "voiceless": vl,
             "scored": False, "hint": hint}

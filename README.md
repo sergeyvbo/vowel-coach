@@ -1,8 +1,23 @@
 # Vowel Coach — General American vowel practice
 
-Click a vowel on the F1/F2 chart, read the sentence aloud, and see where each target
-vowel landed. Green ellipse = GA target range; points are green / yellow / red by distance;
-hover a point to see its word. You get a 0–100 score and can retry.
+Pick a sound, read the sentence aloud, and see where each target vowel landed on the F1/F2 chart.
+Green ellipse = GA target range; points are green / yellow / red by distance; hover a point to see its
+word. You get a 0–100 score and can retry.
+
+**Two views** (the right-hand window; the chart on the left follows it):
+
+- **My sounds** (the start page): the player's vowel map on the chart, a tile per sound (its map score,
+  or how many words it still needs), **▶ Practise next** (the furthest-off sound), and the Pairs & voicing
+  meters.
+- **One sound** (click a tile, a chart symbol or Practise next; the address becomes `#ih`, so the browser's
+  Back button returns): How to make it, a progress strip (centre, consistency, best, length, pairs), the sentence
+  with ▶ Listen / ▶ My best, one big **● Record** button (Space also records and stops; after a result it
+  becomes Try again), the result, this sound's pairs and a leaderboard. The chart shows this sound and the
+  ones it's confused with; the rest fade.
+
+The menu bar holds the rest: **Go** (My sounds, Practise next, recent sounds), **View** (clear earlier
+attempts, How to make it), **Options** (strictness, listen speed), **Help**, and the **👤 player** menu
+(switch, new, edit, delete).
 
 Besides the vowel's position, the score breakdown shows:
 
@@ -22,17 +37,17 @@ attempts at the same vowel stay on the chart and fade out over the next 10 attem
 shows how that reading scores against your targets as blue dots on the chart (position, glide and
 r-colour; no length check, which needs the reader's other vowels). Not counted in anyone's scores.
 
-**Players.** Each family member adds a profile (name, sex, adult/kid) and selects themselves in the
-Players list. The profile picks the reference targets: adult men, adult women, or children
+**Players.** Each family member adds a profile (name, sex, adult/kid) and picks themselves in the
+👤 menu. The profile picks the reference targets: adult men, adult women, or children
 (boys and girls aged 10–12 pooled), plus the matching Praat formant ceiling. The targets describe
 natives *reading sentences* (see Calibration). Each player's
 best score and attempt count per vowel are stored in `data/players.json` (override the path with the
-`VOWEL_COACH_DATA` env var). The list shows everyone's best for the selected vowel, with 👑 for the leader.
+`VOWEL_COACH_DATA` env var). A sound's leaderboard shows everyone's best for it, with 👑 for the leader.
 Each player's best-scoring recording of every sentence is kept in
 `data/recordings/<player id>/<strictness>/<sentence id>.wav` (▶ My best plays it); a better attempt replaces
 it, an equal or worse one doesn't. Deleting a player deletes their recordings.
 
-**Strictness** (command panel, next to Listen speed; for everyone, saved in `data/settings.json`) sets how wide the targets are:
+**Strictness** (Options menu; for everyone, saved in `data/settings.json`) sets how wide the targets are:
 
 | Level | Native readers, mean per word | A wrong vowel (/ɪ/ for /i/ …) |
 |---|---|---|
@@ -44,7 +59,7 @@ Scores at different levels aren't comparable, so attempts, bests and best record
 switching shows that level's high scores, and switching back brings the others back. (Scores from before
 the sentence-level targets were reset on 30 Nov 2026; the old file and recordings are in `data/archive/`.)
 
-**Vowel contrasts** (the second tab of the Vowel Coach window) check whether a player keeps six commonly
+**Vowel contrasts** (Pairs & voicing in My sounds, and each sound's own pairs on its page) check whether a player keeps six commonly
 confused pairs apart — /i/–/ɪ/ sheep–ship, /ɪ/–/ɛ/ bit–bet, /ɛ/–/æ/ bed–bad, /æ/–/ɑ/ cat–cot, /ɑ/–/ʌ/ cot–cut,
 /u/–/ʊ/ pool–pull. It compares the player with *themselves*, not with fixed targets: the gap between their
 own two vowels (their last 30 words of each, any sentence, any strictness), measured along the natives'
@@ -56,14 +71,16 @@ words as a player starts with (5 of each): green = what 85 % of them reach, yell
 6 speakers — few corpus words qualify for /u/). Needs 3 words of each vowel. Hovering a pair draws both
 vowels on the chart: the natives' in green, the player's in the pair's colour.
 
-**My vowel map** (the checkbox next to "Clear chart") draws where each of the player's vowels sits on
+**My vowel map** (the chart in My sounds) draws where each of the player's vowels sits on
 average: a diamond at the average of their last 30 words of it (any sentence, any strictness; shown from 5
 words), joined by a dotted line to the native target and coloured by the same distance as a word's dot.
-Hover a diamond for the numbers and which way to move. An average is steadier than one word, so it lands
+Hover a diamond for the numbers and which way to move. A sound's page shows this as **Centre** (where you
+aim), next to **Consistency**: the mean of those same words' own scores, which drops when the words
+scatter around the target even though their average sits in the middle. An average is steadier than one word, so it lands
 nearer the target: held-out native readers (LibriSpeech test-clean) score 87 at balanced from 5 words and
 89 from 10, with 86–89 % of their vowels green (per word: ~73). A vowel said as its neighbour is mostly
 caught (native /i/ placed as /ɪ/: 6–15 % green), but not always where targets are close (/ɑ/ as /ʌ/:
-~45–50 % green); the Vowel contrasts tab measures those pairs directly. **Practise /x/** next to it picks
+~45–50 % green); the Pairs & voicing meters measure those pairs directly. **Practise next** picks
 the furthest-off vowel; when all are green, the vowel still missing from the map.
 
 **Weak syllables.** Natives say the unstressed vowels of a sentence — "the", "a", "to", "of", "and",
@@ -79,8 +96,8 @@ with full vowels 17 (79 % red). The vowel quality ("uh"-ness) is measured too bu
 barely separates reduced from full vowels, since a native's schwa takes its colour from the consonants
 around it. Shown, not counted in the vowel score (`REDUCTION_WEIGHT` in `app/reduction.py`).
 
-**Diphthongs /aɪ aʊ ɔɪ/** (PRICE "hide", MOUTH "loud", CHOICE "boy"; 6 sentences each). Their symbols sit
-in a row above the chart: the middle of /aɪ/ and /aʊ/ is the same spot (men 666/1349 vs 681/1363 Hz, on
+**Diphthongs /aɪ aʊ ɔɪ/** (PRICE "hide", MOUTH "loud", CHOICE "boy"; 6 sentences each). Their symbols are
+nudged aside on the chart, with a thin line back to their point: the middle of /aɪ/ and /aʊ/ is the same spot (men 666/1349 vs 681/1363 Hz, on
 top of /ʌ/), so what tells them apart is the glide — F2 rises in /aɪ/ (+374 Hz) and /ɔɪ/ (+445), falls in
 /aʊ/ (−290). Scored like /eɪ oʊ/: position, averaged with the glide. On held-out native readers (Balanced):
 /aɪ/ 74 per word (68 % green), /aʊ/ 85 (88 %), /ɔɪ/ 72 (66 %) — like /eɪ/ 77, /oʊ/ 64. The same vowels
@@ -95,7 +112,7 @@ in both contexts (`app/voicing.py`): the rate-normalized length of each target w
 voiceless consonant (classified from the CMU dictionary: `scripts/calibrate_sentences.py mark-codas` →
 `app/word_codas.json`, 242 words, 49 sentences with both kinds; the sentence's last word is left out,
 since everyone lengthens it), the difference within each vowel, pooled.
-- *In the Vowel contrasts tab*, a **Voicing** meter from the player's last 100 such words: the share of the
+- *Under Pairs & voicing in My sounds*, a **Voicing** meter from the player's last 100 such words: the share of the
   natives' difference (1.0 = native, 0 = none). It needs 10 words of each kind — with fewer, single words
   vary too much (a reader with no difference at all came out green 16–29 % of the time at 4–8 words). Colours:
   what 85 % / 95 % of natives reach from 10 words (green from 0.49, red below 0.11). Held-out natives: 76 %

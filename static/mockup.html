@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vowel Coach — redesign mockup</title>
+<link rel="stylesheet" href="https://unpkg.com/xp.css">
+<style>
+/* MOCKUP ONLY: static data, nothing is recorded or saved. Two views in the right window:
+   "My sounds" (overview) and one sound (everything about mastering it). */
+:root { --muted: #555; --green: #2e9e5b; --yellow: #e2b100; --red: #d64040; --accent: #0a246a; --select: #316ac5; --model: #2f6fdb; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body { margin: 0; font: 12px/1.4 Tahoma, "Segoe UI", sans-serif; background: #3a6ea5 url(bg.jpg) 0 0 / 100% 100% no-repeat fixed; }
+main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(400px, 1fr); gap: 12px; padding: 12px 14px; height: 100vh; }
+.window { box-shadow: 2px 4px 12px rgba(0,0,0,.35); display: flex; flex-direction: column; min-height: 0; }
+.title-bar { min-height: 30px; padding-top: 4px; padding-bottom: 4px; align-items: center; }
+.title-bar-text { display: flex; align-items: center; gap: 4px; }
+.window-body { margin: 0 8px 8px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.status-bar-field { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status-bar-field:first-child { flex: 1; }
+.mock-badge { background: #ffffe1; border: 1px solid #000; padding: 0 6px; font-weight: 700; }
+
+/* chart */
+.chart-wrap { position: relative; background: #fff; border: 1px solid #7f9db9; padding: 6px; margin: 6px 8px; flex: 1; min-height: 0; }
+#chart { width: 100%; height: 100%; display: block; }
+#chart .grid { stroke: #ece9d8; } #chart .tick { fill: var(--muted); font-size: 11px; } #chart .axis { stroke: #aca899; fill: none; }
+#chart .axis-label { fill: var(--muted); font-size: 12px; }
+#chart .trap { fill: none; stroke: #7f9db9; stroke-width: 1.5; }
+#chart .sym { cursor: pointer; transition: opacity .2s; }
+#chart .sym text { font: 20px "Segoe UI", sans-serif; text-anchor: middle; dominant-baseline: central; }
+#chart .sym circle { fill: transparent; }
+#chart .sym:hover circle { fill: rgba(49,106,197,.12); }
+#chart .sym.sel circle { fill: rgba(49,106,197,.15); stroke: var(--select); stroke-width: 1.5; }
+#chart .sym.sel text { fill: var(--select); font-weight: 700; }
+#chart .faded { opacity: .22; }
+#chart .target { fill: rgba(46,158,91,.14); stroke: var(--green); stroke-width: 2; }
+#chart .map-line { stroke-width: 1.5; stroke-dasharray: 2 3; }
+#chart .map-pt { stroke: #000; fill-opacity: .75; }
+#chart .green { stroke: var(--green); } #chart rect.green { fill: var(--green); }
+#chart .yellow { stroke: #b48c00; } #chart rect.yellow { fill: var(--yellow); }
+#chart .red { stroke: var(--red); } #chart rect.red { fill: var(--red); }
+#chart rect.map-pt { stroke: #000; }
+#chart .pt { stroke: #fff; stroke-width: 1.5; }
+#chart .pt.model { fill: var(--model); opacity: .85; }
+#chart .legend text { font-size: 11px; fill: var(--muted); }
+
+/* menu bar (XP style) */
+.menubar { display: flex; align-items: center; gap: 0; padding: 1px 2px; border-bottom: 1px solid #fff; box-shadow: 0 1px 0 #aca899; margin: 0 -8px 6px; background: #ece9d8; position: relative; z-index: 30; }
+.menubar > .m { position: relative; }
+.menubar > .m > span { display: block; padding: 2px 8px; cursor: default; }
+.menubar > .m.open > span, .menubar > .m > span:hover { background: var(--select); color: #fff; }
+.menubar .player { margin-left: auto; }
+.menubar .player > span { font-weight: 700; }
+.drop { position: absolute; top: 100%; left: 0; min-width: 190px; background: #fff; border: 1px solid #aca899; box-shadow: 2px 2px 3px rgba(0,0,0,.35); padding: 2px; display: none; }
+.player .drop { left: auto; right: 0; }
+.m.open .drop { display: block; }
+.drop div { padding: 3px 20px 3px 22px; position: relative; white-space: nowrap; }
+.drop div:hover { background: var(--select); color: #fff; }
+.drop div.on::before { content: "●"; position: absolute; left: 7px; font-size: 9px; top: 5px; }
+.drop div.chk::before { content: "✓"; position: absolute; left: 7px; }
+.drop .sep { height: 1px; background: #aca899; margin: 3px 2px; padding: 0; }
+.drop .sep:hover { background: #aca899; }
+.drop .head { color: var(--muted); font-size: 11px; padding-left: 8px; }
+.drop .head:hover { background: none; color: var(--muted); }
+
+.view { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
+h2 { margin: 0; font-size: 15px; color: var(--accent); }
+h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.hint { color: var(--muted); font-size: 11px; margin: 2px 0; }
+fieldset { margin: 8px 0 0; }
+
+/* overview */
+.next { display: flex; align-items: center; gap: 12px; padding: 10px; margin: 8px 0 4px; background: linear-gradient(#fdfdfb, #f0efe6); border: 1px solid #7f9db9; border-radius: 3px; }
+.big { font-size: 14px; font-weight: 700; padding: 8px 18px; min-height: 36px; }
+.tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 4px; }
+.tiles h4 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 11px; color: var(--muted); font-weight: 400; }
+.tile { all: unset; box-sizing: border-box; cursor: pointer; background: #fff; border: 1px solid #b9c6d6; border-radius: 3px; padding: 4px 2px 3px; text-align: center; position: relative; }
+.tile:hover { border-color: var(--select); background: #e8f0fb; }
+.tile:focus-visible { outline: 1px dotted #000; }
+.tile .ipa { display: block; font: 20px "Segoe UI", sans-serif; line-height: 1.15; }
+.tile .kw { display: block; font-size: 10px; color: var(--muted); }
+.tile .st { display: block; font-size: 11px; font-weight: 700; }
+.tile .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0 0 3px 3px; }
+.bar.green { background: var(--green); } .bar.yellow { background: var(--yellow); } .bar.red { background: var(--red); } .bar.none { background: #d8dde6; }
+.st.green { color: #1f7a44; } .st.yellow { color: #8a6d00; } .st.red { color: #b02a2a; } .st.none { color: #999; font-weight: 400; }
+.rows { list-style: none; padding: 0; margin: 2px 0; }
+.rows li { display: grid; grid-template-columns: 5em 7em 1fr 3.4em; gap: 8px; align-items: center; padding: 2px 4px; }
+.rows li:hover { background: #e8f0fb; }
+.rows .pair { font-weight: 700; } .rows .ex { color: var(--muted); font-size: 11px; }
+.meter { position: relative; height: 12px; background: #fff; border: 1px solid #7f9db9; border-radius: 3px; }
+.meter .fill { position: absolute; left: 1px; top: 1px; bottom: 1px; border-radius: 2px; }
+.fill.green { background: linear-gradient(#acedad, #37d03b 45%, #2aa52d); } .fill.yellow { background: linear-gradient(#fbe98f, #e2b100 45%, #b98f00); } .fill.red { background: linear-gradient(#f7a9a9, #d64040 45%, #a82a2a); }
+.meter .mark { position: absolute; left: 66.7%; top: -3px; bottom: -3px; width: 2px; background: #000; opacity: .6; }
+.val { text-align: right; font-variant-numeric: tabular-nums; }
+.val.green { color: #1f7a44; } .val.yellow { color: #8a6d00; } .val.red { color: #b02a2a; font-weight: 700; }
+
+/* sound view */
+.crumbs { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.sound-head { display: flex; align-items: baseline; gap: 10px; }
+.sound-head .ipa { font: 700 30px "Segoe UI", sans-serif; color: var(--accent); line-height: 1; }
+.sound-head .name { font-size: 14px; font-weight: 700; } .sound-head .ex { color: var(--muted); }
+details.how { margin: 6px 0; background: #ffffe1; border: 1px solid #d6d6a8; padding: 3px 8px; }
+details.how summary { cursor: pointer; font-weight: 700; }
+details.how p { margin: 4px 0 2px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 6px 0; }
+.stat { background: #fff; border: 1px solid #b9c6d6; border-radius: 3px; padding: 3px 6px; }
+.stat b { display: block; font-size: 16px; } .stat small { color: var(--muted); font-size: 10px; display: block; }
+.stat b.green { color: #1f7a44; } .stat b.yellow { color: #8a6d00; } .stat b.red { color: #b02a2a; }
+.say { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.say .sentence { flex: 1; font-size: 17px; padding: 8px 10px; background: #fff; border: 1px solid #7f9db9; }
+.say .sentence mark { background: #dce8f8; padding: 0 2px; border-radius: 2px; }
+.say .sentence .weak { border-bottom: 1px dotted #555; }
+.say-tools { display: flex; flex-direction: column; gap: 3px; }
+.recrow { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; }
+#rec { font-size: 15px; font-weight: 700; padding: 8px 26px; min-height: 40px; min-width: 170px; }
+#rec.recording { color: #b02a2a; }
+kbd { border: 1px solid #aca899; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fff; font-size: 11px; }
+.result-head { display: flex; align-items: center; gap: 12px; }
+.score { font-size: 34px; font-weight: 700; color: #8a6d00; } .score small { font-size: 12px; color: var(--muted); }
+.checks { list-style: none; padding: 0; margin: 4px 0; } .checks li { margin: 2px 0; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.dot.green { background: var(--green); } .dot.yellow { background: var(--yellow); } .dot.red { background: var(--red); }
+.words { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.words li { background: #fff; border: 1px solid #b9c6d6; border-radius: 3px; padding: 1px 6px; }
+.board { list-style: none; padding: 0; margin: 2px 0; } .board li { display: flex; justify-content: space-between; padding: 1px 4px; }
+.board li.me { background: #e8f0fb; font-weight: 700; }
+.two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+
+/* callouts explaining the mockup */
+.note { position: fixed; z-index: 60; max-width: 230px; background: #ffffe1; border: 1px solid #000; box-shadow: 2px 2px 4px rgba(0,0,0,.35); padding: 4px 8px; font-size: 11px; }
+.note b { color: var(--accent); }
+.notes-off .note { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <!-- left: the chart, one story per view -->
+  <div class="window" id="chart-window">
+    <div class="title-bar">
+      <div class="title-bar-text">🗣 Vowel Chart — <span id="chart-title">your vowel map</span></div>
+      <div class="title-bar-controls"><button aria-label="Minimize"></button><button aria-label="Maximize"></button></div>
+    </div>
+    <div class="chart-wrap"><svg id="chart" viewBox="0 0 640 500"></svg></div>
+    <div class="status-bar">
+      <p class="status-bar-field" id="chart-status">◆ = your average of each vowel, joined to the native target. Click a sound to practise it.</p>
+      <p class="status-bar-field">General American · Balanced</p>
+    </div>
+  </div>
+
+  <!-- right: one app window that switches between the two views -->
+  <div class="window" id="app">
+    <div class="title-bar">
+      <div class="title-bar-text">🎤 <span id="app-title">Vowel Coach — My sounds</span></div>
+      <div class="title-bar-controls"><button aria-label="Minimize"></button><button aria-label="Maximize"></button><button aria-label="Close"></button></div>
+    </div>
+    <div class="window-body">
+      <div class="menubar" id="menubar">
+        <div class="m"><span>Go</span><div class="drop">
+          <div data-go="overview">My sounds</div><div data-go="next">Practise next (/ɪ/)</div>
+          <div class="sep"></div><div class="head">Recent</div><div data-go="ih">/ɪ/ KIT</div><div data-go="uw">/u/ GOOSE</div>
+        </div></div>
+        <div class="m"><span>View</span><div class="drop">
+          <div class="chk">Model reading dots</div><div class="chk">Earlier attempts (fading)</div>
+          <div>Clear earlier attempts</div><div class="sep"></div><div class="chk" id="toggle-notes">Mockup notes</div>
+        </div></div>
+        <div class="m"><span>Options</span><div class="drop">
+          <div class="head">Strictness (everyone's scores)</div><div>Lenient</div><div class="on">Balanced</div><div>Strict</div>
+          <div class="sep"></div><div class="head">Listen speed</div><div>0.75×</div><div>0.9×</div><div class="on">1×</div>
+        </div></div>
+        <div class="m"><span>Help</span><div class="drop"><div>How scoring works</div><div>Keyboard: Space = record / stop</div><div>About Vowel Coach</div></div></div>
+        <div class="m player"><span>👤 Sergei ▾</span><div class="drop">
+          <div class="on">Sergei <small>· adult male</small></div><div>Lena <small>· adult female</small></div><div>Sasha <small>· kid</small></div>
+          <div class="sep"></div><div>New player…</div><div>Edit Sergei…</div><div>Delete Sergei…</div>
+        </div></div>
+      </div>
+
+      <!-- ===== view 1: overview ===== -->
+      <section class="view" id="overview">
+        <h2>My sounds <small>— Sergei · 11 of 15 sounds on the map</small></h2>
+        <div class="next">
+          <button class="big" id="go-next">▶ Practise next: /ɪ/</button>
+          <div><b>/ɪ/ KIT is furthest from the target</b> (4/100).<br><span class="hint">Your /ɪ/ sits where natives say /i/ — “ship” may sound like “sheep”.</span></div>
+        </div>
+        <div class="tiles" id="tiles"></div>
+        <fieldset>
+          <legend>Pairs &amp; voicing — do you keep these apart?</legend>
+          <ul class="rows" id="pairs"></ul>
+          <p class="hint">From your last words of each vowel. 1.0× = as far apart as native readers. Hover a pair to see it on the chart.</p>
+        </fieldset>
+      </section>
+
+      <!-- ===== view 2: one sound ===== -->
+      <section class="view" id="sound" hidden>
+        <div class="crumbs"><button id="back">← My sounds</button></div>
+        <div class="sound-head"><span class="ipa" id="s-ipa">/ɪ/</span><span class="name" id="s-kw">KIT</span><span class="ex" id="s-ex">as in “hid”</span></div>
+        <details class="how" open><summary>How to make it</summary>
+          <p id="s-how">Like /i/ but relaxed: the tongue a little lower and further back, the jaw a touch more open, lips neutral. Short. Don't stretch it into “ee”.</p></details>
+
+        <div class="stats">
+          <div class="stat"><small>Your average</small><b class="red">4</b><small>10 words · ◆ on the chart</small></div>
+          <div class="stat"><small>Your best</small><b>72</b><small>14 attempts</small></div>
+          <div class="stat"><small>Length</small><b class="green">0.84×</b><small>short, like natives</small></div>
+          <div class="stat"><small>Pairs</small><b class="red">1 of 2</b><small>too close</small></div>
+        </div>
+
+        <div class="say">
+          <div class="sentence">J<mark>i</mark>m w<mark>i</mark>ll f<mark>i</mark>x <span class="weak">the</span> b<mark>i</mark>g p<mark>i</mark>nk sh<mark>i</mark>p.</div>
+          <div class="say-tools"><button title="Hear a model reading">▶ Listen</button><button title="Your best recording of this sentence" disabled>▶ My best</button></div>
+        </div>
+        <div class="recrow">
+          <button id="rec" class="big">● Record</button>
+          <button id="next-sentence">Next sentence ▸</button>
+          <span class="hint">or press <kbd>Space</kbd></span>
+        </div>
+
+        <fieldset id="result" hidden>
+          <legend>Result</legend>
+          <div class="result-head"><div class="score">58<small>/100</small></div>
+            <div><progress max="100" value="58" style="width:180px"></progress><br><span class="hint">Best on this sentence: 72</span></div></div>
+          <ul class="checks">
+            <li><span class="dot red"></span><b>Position:</b> 5 of 6 words too close and front — pull the tongue back, relax it.</li>
+            <li><span class="dot green"></span><b>Length:</b> short, like natives (0.84×).</li>
+            <li><span class="dot yellow"></span><b>Weak syllables:</b> “the” a little too full.</li>
+          </ul>
+          <ul class="words"><li>Jim 41</li><li>will 66</li><li>fix 38</li><li>big 52</li><li>pink 47</li><li>ship 35</li></ul>
+        </fieldset>
+
+        <div class="two">
+          <fieldset><legend>Pairs with /ɪ/</legend><ul class="rows" id="s-pairs"></ul></fieldset>
+          <fieldset><legend>Leaderboard /ɪ/</legend><ol class="board"><li class="me"><span>👑 Sergei</span><span>72</span></li><li><span>Lena</span><span>58</span></li><li><span>Sasha</span><span>—</span></li></ol></fieldset>
+        </div>
+      </section>
+    </div>
+    <div class="status-bar">
+      <p class="status-bar-field" id="app-status">Pick a sound, or press Practise next.</p>
+      <p class="status-bar-field"><span class="mock-badge">MOCKUP · sample data</span></p>
+    </div>
+  </div>
+</main>
+
+<!-- callouts: what changed and why (View ▸ Mockup notes hides them) -->
+<div id="notes"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const el = (n, a = {}, p) => { const e = document.createElementNS(NS, n); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (p) p.appendChild(e); return e; };
+
+// adult male targets (approx.) and the sample player's averages
+const S = [
+  ["i", "i", "FLEECE", "heed", 342, 2322], ["ih", "ɪ", "KIT", "hid", 427, 2034], ["eh", "ɛ", "DRESS", "head", 580, 1799],
+  ["ae", "æ", "TRAP", "had", 660, 1720], ["aa", "ɑ", "LOT", "hod", 768, 1333], ["ao", "ɔ", "THOUGHT", "hawed", 652, 997],
+  ["uh", "ʊ", "FOOT", "hood", 469, 1122], ["uw", "u", "GOOSE", "who'd", 378, 997], ["ah", "ʌ", "STRUT", "hud", 623, 1200],
+  ["er", "ɝ", "NURSE", "heard", 474, 1379], ["ey", "eɪ", "FACE", "hayed", 476, 2089], ["ow", "oʊ", "GOAT", "hoed", 497, 910],
+  ["ay", "aɪ", "PRICE", "hide", 700, 1420], ["aw", "aʊ", "MOUTH", "loud", 705, 1250], ["oy", "ɔɪ", "CHOICE", "boy", 560, 1050],
+].map(([id, ipa, kw, ex, f1, f2]) => ({ id, ipa, kw, ex, f1, f2 }));
+const MINE = { i: [335, 2290, 92, "green", 72], ih: [330, 2270, 4, "red", 72], eh: [590, 1780, 88, "green", 64], ae: [600, 1760, 48, "yellow", 55],
+  aa: [750, 1350, 90, "green", 80], uh: [470, 1150, 85, "green", 61], uw: [365, 1330, 51, "yellow", 59], ah: [640, 1230, 83, "green", 70],
+  ey: [480, 2060, 94, "green", 85], ow: [505, 940, 81, "green", 77], ay: [690, 1440, 89, "green", 68] };
+const WORDS = { er: 3, oy: 0, aw: 0, ao: 2 };
+const PAIRS = [["i", "ih", "sheep–ship", 0.31, "red"], ["ih", "eh", "bit–bet", 0.95, "green"], ["eh", "ae", "bed–bad", 0.52, "yellow"],
+  ["ae", "aa", "cat–cot", 1.08, "green"], ["aa", "ah", "cot–cut", 0.88, "green"], ["uw", "uh", "pool–pull", 0.61, "yellow"]];
+const by = Object.fromEntries(S.map((s) => [s.id, s]));
+let current = null;
+
+// ---------- chart ----------
+const W = 640, H = 500, M = { l: 56, r: 20, t: 20, b: 52 };
+const x = (f2) => M.l + (2600 - f2) / 1800 * (W - M.l - M.r);
+const y = (f1) => M.t + (f1 - 250) / 600 * (H - M.t - M.b);
+function drawChart() {
+  const svg = $("chart"); svg.replaceChildren();
+  for (let f = 1000; f <= 2500; f += 250) { el("line", { class: "grid", x1: x(f), x2: x(f), y1: M.t, y2: H - M.b }, svg);
+    if (f % 500 === 0) el("text", { class: "tick", x: x(f), y: H - M.b + 16, "text-anchor": "middle" }, svg).textContent = f; }
+  for (let f = 300; f <= 800; f += 100) { el("line", { class: "grid", x1: M.l, x2: W - M.r, y1: y(f), y2: y(f) }, svg);
+    el("text", { class: "tick", x: M.l - 8, y: y(f) + 4, "text-anchor": "end" }, svg).textContent = f; }
+  el("rect", { class: "axis", x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b }, svg);
+  el("text", { class: "axis-label", x: (W + M.l) / 2, y: H - 12, "text-anchor": "middle" }, svg).textContent = "← front      F2 (Hz)      back →";
+  el("polygon", { class: "trap", points: [[2450, 300], [880, 300], [880, 810], [1820, 810]].map(([a, b]) => `${x(a)},${y(b)}`).join(" ") }, svg);
+
+  const sel = current && by[current];
+  if (sel) el("ellipse", { class: "target", cx: x(sel.f2), cy: y(sel.f1), rx: 58, ry: 38, transform: `rotate(-12 ${x(sel.f2)} ${y(sel.f1)})` }, svg);
+  // map: every sound's average in the overview; only the selected (and its pair partners) in the sound view
+  const partners = sel ? PAIRS.filter((p) => p[0] === current || p[1] === current).flatMap((p) => p.slice(0, 2)) : [];
+  for (const [id, [f1, f2, , color]] of Object.entries(MINE)) {
+    const t = by[id], dim = sel && !partners.includes(id);
+    const g = el("g", { class: dim ? "faded" : "" }, svg);
+    el("line", { class: `map-line ${color}`, x1: x(t.f2), y1: y(t.f1), x2: x(f2), y2: y(f1) }, g);
+    el("rect", { class: `map-pt ${color}`, x: x(f2) - 5, y: y(f1) - 5, width: 10, height: 10, transform: `rotate(45 ${x(f2)} ${y(f1)})` }, g);
+  }
+  // recent attempt dots and the model reading, only in the sound view
+  if (sel) {
+    for (const [f1, f2, c] of [[330, 2250, "#d64040"], [345, 2300, "#d64040"], [360, 2200, "#e2b100"], [338, 2160, "#e2b100"], [372, 2120, "#e2b100"], [320, 2330, "#d64040"]])
+      el("circle", { class: "pt", cx: x(f2), cy: y(f1), r: 6, fill: c }, svg);
+    for (const [f1, f2] of [[430, 2010], [415, 2060], [440, 1990]]) el("circle", { class: "pt model", cx: x(f2), cy: y(f1), r: 5 }, svg);
+    const lg = el("g", { class: "legend" }, svg);
+    el("text", { x: W - M.r - 6, y: H - M.b - 30, "text-anchor": "end" }, lg).textContent = "● your words this attempt   ● model reading";
+    el("text", { x: W - M.r - 6, y: H - M.b - 14, "text-anchor": "end" }, lg).textContent = "◆ your average   ⬭ native target";
+  }
+  for (const t of S) {
+    const g = el("g", { class: "sym" + (t.id === current ? " sel" : "") + (sel && t.id !== current && !partners.includes(t.id) ? " faded" : "") }, svg);
+    el("circle", { cx: x(t.f2), cy: y(t.f1), r: 17 }, g);
+    el("text", { x: x(t.f2), y: y(t.f1) }, g).textContent = t.ipa;
+    el("title", {}, g).textContent = `/${t.ipa}/ ${t.kw} — click to practise`;
+    g.addEventListener("click", () => openSound(t.id));
+  }
+}
+
+// ---------- overview ----------
+function tiles() {
+  const box = $("tiles"); box.replaceChildren();
+  const add = (title, list) => {
+    const h = document.createElement("h4"); h.textContent = title; box.append(h);
+    for (const t of list) {
+      const m = MINE[t.id], b = document.createElement("button");
+      b.className = "tile";
+      const st = m ? `<span class="st ${m[3]}">${m[2]}</span>` : `<span class="st none">${WORDS[t.id] ?? 0}/5 words</span>`;
+      b.innerHTML = `<span class="ipa">${t.ipa}</span><span class="kw">${t.kw}</span>${st}<span class="bar ${m ? m[3] : "none"}"></span>`;
+      b.title = m ? `Map ${m[2]}/100 · best ${m[4]}` : "Not on your map yet";
+      b.addEventListener("click", () => openSound(t.id));
+      box.append(b);
+    }
+  };
+  add("Vowels", S.filter((t) => !["ey", "ow", "ay", "aw", "oy"].includes(t.id)));
+  add("Diphthongs", ["ey", "ow", "ay", "aw", "oy"].map((id) => by[id]));
+}
+function pairRows(ul, list) {
+  ul.replaceChildren();
+  for (const [a, b, ex, r, c] of list) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="pair">/${by[a].ipa}/–/${by[b].ipa}/</span><span class="ex">${ex}</span>` +
+      `<span class="meter"><span class="fill ${c}" style="width:${Math.min(1.5, r) / 1.5 * 100}%"></span><span class="mark"></span></span><span class="val ${c}">${r.toFixed(2)}×</span>`;
+    ul.append(li);
+  }
+}
+
+// ---------- views ----------
+function showOverview() {
+  current = null;
+  $("overview").hidden = false; $("sound").hidden = true;
+  $("app-title").textContent = "Vowel Coach — My sounds";
+  $("chart-title").textContent = "your vowel map";
+  $("chart-status").textContent = "◆ = your average of each vowel, joined to the native target. Click a sound to practise it.";
+  $("app-status").textContent = "Pick a sound, or press Practise next.";
+  drawChart(); placeNotes();
+}
+function openSound(id) {
+  current = id;
+  const t = by[id];
+  $("overview").hidden = true; $("sound").hidden = false;
+  $("s-ipa").textContent = `/${t.ipa}/`; $("s-kw").textContent = t.kw; $("s-ex").textContent = `as in “${t.ex}”`;
+  $("app-title").textContent = `Vowel Coach — /${t.ipa}/ ${t.kw}`;
+  $("chart-title").textContent = `/${t.ipa}/ and its neighbours`;
+  $("chart-status").textContent = "Only this sound and the ones it's confused with; the rest fade.";
+  $("app-status").textContent = "Press Space or ● Record, read the sentence, press again to stop.";
+  pairRows($("s-pairs"), PAIRS.filter((p) => p[0] === id || p[1] === id));
+  $("result").hidden = true; setRec("idle");
+  drawChart(); placeNotes();
+}
+$("back").addEventListener("click", showOverview);
+$("go-next").addEventListener("click", () => openSound("ih"));
+
+// record button: the one primary action, cycling through its states
+let recState = "idle";
+function setRec(s) {
+  recState = s;
+  const b = $("rec");
+  b.classList.toggle("recording", s === "rec");
+  b.disabled = s === "busy";
+  b.textContent = { idle: "● Record", rec: "■ Stop  0:03", busy: "Analyzing…", done: "● Try again" }[s];
+}
+$("rec").addEventListener("click", () => {
+  if (recState === "rec") { setRec("busy"); setTimeout(() => { $("result").hidden = false; setRec("done"); }, 700); }
+  else { $("result").hidden = true; setRec("rec"); }
+});
+document.addEventListener("keydown", (e) => { if (e.code === "Space" && current && e.target === document.body) { e.preventDefault(); $("rec").click(); } });
+
+// menus
+for (const m of document.querySelectorAll(".menubar > .m")) {
+  m.querySelector("span").addEventListener("click", (e) => { e.stopPropagation(); const o = m.classList.contains("open");
+    document.querySelectorAll(".m.open").forEach((x) => x.classList.remove("open")); if (!o) m.classList.add("open"); });
+}
+document.addEventListener("click", () => document.querySelectorAll(".m.open").forEach((x) => x.classList.remove("open")));
+for (const d of document.querySelectorAll("[data-go]")) d.addEventListener("click", () => {
+  const g = d.dataset.go; if (g === "overview") showOverview(); else openSound(g === "next" ? "ih" : g); });
+$("toggle-notes").addEventListener("click", (e) => { e.currentTarget.classList.toggle("chk"); document.body.classList.toggle("notes-off"); });
+
+// callouts
+const NOTES = {
+  overview: [
+    ["#go-next", "<b>One obvious next step.</b> Picks the furthest-off sound (or one not yet on the map)."],
+    ["#tiles", "<b>Sound tiles</b> replace the symbol row: status colour, map score, or words still needed."],
+    ["#pairs", "<b>Whole-system checks</b> (pairs, voicing) live in the overview, not in a Practice tab."],
+    ["#menubar .player", "<b>Players</b> move to a switcher; the Players window is gone."],
+    ["#chart", "<b>Map on by default</b>: the overview chart is your vowel map."],
+  ],
+  sound: [
+    ["#rec", "<b>One primary action.</b> Record → Stop → Try again; Space does the same."],
+    [".stats", "<b>Everything about this sound</b> in one strip: average, best, length, pairs."],
+    ["details.how", "<b>How to make it</b>, shown inline (foldable), not only in a tooltip."],
+    ["#menubar", "<b>Settings leave the work area</b>: strictness and listen speed are in Options."],
+    ["#chart", "<b>Focused chart</b>: this sound, its pair partners and your attempts; others fade."],
+  ],
+};
+function placeNotes() {
+  const box = $("notes"); box.replaceChildren();
+  for (const [sel, html] of NOTES[current ? "sound" : "overview"]) {
+    const target = document.querySelector(sel); if (!target) continue;
+    const r = target.getBoundingClientRect(), n = document.createElement("div");
+    n.className = "note"; n.innerHTML = html; box.append(n);
+    const left = sel === "#chart" ? r.left + 20 : Math.max(8, r.left - 240);
+    n.style.left = `${left}px`; n.style.top = `${sel === "#chart" ? r.bottom - 60 : r.top + 4}px`;
+  }
+}
+window.addEventListener("resize", placeNotes);
+
+tiles(); pairRows($("pairs"), PAIRS); showOverview();
+</script>
+</body>
+</html>

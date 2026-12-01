@@ -8,8 +8,12 @@ An average of several words is steadier than one word, so it lands nearer the ta
 of LibriSpeech test-clean (held out of the targets) average 87 at balanced from 5 words, 89 from 10,
 and 86-89% of their vowels are green (per word: ~73). A vowel said as its neighbour is mostly caught
 (native /i/ words placed as /ɪ/: 6-15% green; /eɪ/ as /ɛ/: 6%), but vowels with nearby targets are
-not always (/ɑ/ as /ʌ/: ~45-50% green) -- the Vowel contrasts tab measures those pairs directly.
+not always (/ɑ/ as /ʌ/: ~45-50% green) -- the Pairs & voicing meters measure those pairs directly.
 (scratchpad check, `map_check.py`, mirrors scripts/calibrate_sentences.py's held-out split.)
+
+That steadiness also hides scatter: a vowel aimed right but said differently each time still averages
+near the centre. So each row also carries `consistency`, the mean of the same words' own scores (what
+a sentence's score is made of), next to the average's `score` ("centre").
 """
 
 import math
@@ -30,8 +34,12 @@ def player_map(formants: dict[str, list[list[float]]], voice: str, strictness: s
             f1 = math.exp(sum(math.log(a) for a, _ in xs) / len(xs))
             f2 = math.exp(sum(math.log(b) for _, b in xs) / len(xs))
             z = scoring.z_distance(f1, f2, t)
+            # consistency: the mean of the words' own scores -- an average point can sit dead centre
+            # while the words scatter around it, so the two are shown side by side
+            cons = round(sum(scoring.score(scoring.z_distance(a, b, t)) for a, b in xs) / len(xs))
             row.update(f1=round(f1), f2=round(f2), z=round(z, 2), score=scoring.score(z),
-                       color=scoring.color(z), hint=scoring.hint(f1, f2, t))
+                       color=scoring.color(z), hint=scoring.hint(f1, f2, t),
+                       consistency=cons, consistency_color=scoring.color_of_score(cons))
         vowels.append(row)
     return {"min_words": MIN_WORDS, "vowels": vowels, "weakest": weakest(vowels)}
 
