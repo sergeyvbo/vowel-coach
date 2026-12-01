@@ -268,6 +268,8 @@ async function selectVowel(t) {
   $("commands").hidden = false;
   $("v-ipa").textContent = `/${t.ipa}/`;
   $("v-name").textContent = `${t.keyword} — as in “${t.example}”`;
+  $("v-how").textContent = t.how;
+  $("v-info").classList.toggle("has-tip", !!t.how);
   renderPlayers();
   await newSentence();
 }

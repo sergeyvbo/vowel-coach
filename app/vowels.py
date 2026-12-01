@@ -45,6 +45,40 @@ _LABELS = {
     "oy": ("ɔɪ", "CHOICE",  "boy"),
 }
 
+# How to make each sound (General American), shown as a tooltip on the sound's name.
+HOW = {
+    "i":  "Tongue high and front, close to the roof of the mouth behind the teeth. Jaw nearly closed, "
+          "lips spread as in a slight smile. Long and tense, like “ee”.",
+    "ih": "Like /i/ but relaxed: the tongue a little lower and further back, the jaw a touch more open, "
+          "lips neutral. Short. Don't stretch it into “ee”.",
+    "ey": "Start at a mid front vowel (tongue front, halfway up, lips spread), then glide the tongue up "
+          "towards /ɪ/ as the jaw closes a little. Two parts, not a flat “e”.",
+    "eh": "Tongue front, halfway up; jaw half open; lips neutral and relaxed. Short and steady, with no "
+          "glide to “ay”.",
+    "ae": "Jaw wide open, tongue low but pushed forward, tip behind the lower teeth; lips spread. Between "
+          "“eh” and “ah”, and fairly long.",
+    "aa": "Jaw wide open, tongue low, flat and pulled back; lips relaxed and unrounded, the “ah” you say "
+          "for the doctor.",
+    "ao": "Tongue low and back, jaw open, lips slightly rounded and pushed forward. Like /ɑ/ with a little "
+          "rounding (many Americans say it just like /ɑ/).",
+    "ow": "Start with a rounded mid back vowel (lips rounded, tongue back, halfway up), then glide to /ʊ/ "
+          "as the lips tighten. Not a flat, pure “o”.",
+    "uh": "Tongue back and fairly high but relaxed, lower than for /u/; lips loosely rounded, not pushed "
+          "forward; jaw almost closed. Short. Don't stretch it into “oo”.",
+    "uw": "Tongue high and back (in American English nearer the centre), lips tightly rounded and pushed "
+          "forward. Long, like “oo”.",
+    "ah": "Everything relaxed: tongue resting in the middle, jaw half open, lips neutral. A short, "
+          "stressed “uh”.",
+    "er": "The whole vowel is r-coloured: curl the tongue tip up or bunch the tongue back without touching "
+          "the roof; lips slightly rounded. One steady sound, with no separate vowel before the r.",
+    "ay": "Start with the jaw open and the tongue low (the “ah” of “father”), then glide the tongue up and "
+          "forward to /ɪ/ as the jaw closes.",
+    "aw": "Start with the jaw open and the tongue low (the “ah” of “father”), then glide to /ʊ/: close "
+          "the jaw and round the lips.",
+    "oy": "Start at /ɔ/ with rounded lips pushed forward and the tongue back, then glide the tongue up "
+          "and forward to /ɪ/, spreading the lips.",
+}
+
 VOICES = ("man", "woman", "child")
 
 # Praat formant ceiling per voice type. Calibrated on the Hillenbrand recordings
@@ -86,6 +120,7 @@ class VowelTarget:
     sd_log_dur: float  # SD of log(dur_ratio) across native speakers
     glide: dict | None = None  # diphthongs: native {d1, d2} movement 20% -> 80% (Hz) and sd of its projection
     f3: dict | None = None     # r-coloured vowels: native F3 {mean, sd}
+    how: str = ""              # how to make the sound (HOW)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -113,7 +148,7 @@ def get_targets(voice: str, strictness: str | None = None) -> list[VowelTarget]:
         if vid not in _DATA[voice]:  # the h95 set has no /aɪ aʊ ɔɪ/
             continue
         d = _at_level(_DATA[voice][vid], level)
-        out.append(VowelTarget(vid, *labels, **{k: d[k] for k in keys if k in d}))
+        out.append(VowelTarget(vid, *labels, **{k: d[k] for k in keys if k in d}, how=HOW.get(vid, "")))
     return out
 
 
