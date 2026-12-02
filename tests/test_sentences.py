@@ -1,6 +1,6 @@
 import unittest
 
-from app.sentences import SENTENCES, Word, get_sentence, parse, pick_sentence
+from app.sentences import _BANK, SENTENCES, Word, get_sentence, parse, pick_sentence
 from app.vowels import get_targets
 
 
@@ -36,6 +36,13 @@ class Bank(unittest.TestCase):
             self.assertNotEqual(pick_sentence("ae", exclude="ae-1").id, "ae-1")
         with self.assertRaises(KeyError):
             pick_sentence("nope")
+
+    def test_pick_sentence_avoids_all_seen_then_only_the_current(self):
+        ids = [x.id for x in _BANK.values() if x.vowel == "ae"]
+        for _ in range(20):
+            self.assertNotIn(pick_sentence("ae", exclude=",".join(ids[:-1])).id, ids[:-1])
+            # all seen: anything but the current (last) one
+            self.assertNotEqual(pick_sentence("ae", exclude=",".join(ids)).id, ids[-1])
 
 
 class Words(unittest.TestCase):

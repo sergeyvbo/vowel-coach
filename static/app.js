@@ -89,7 +89,7 @@ function drawChart() {
   el("text", { class: "axis-label", x: M.l + pw / 2, y: H - 12, "text-anchor": "middle" }, svg)
     .textContent = "← front      F2 (Hz)      back →";
   el("text", { class: "axis-label", x: 14, y: M.t + ph / 2, "text-anchor": "middle",
-    transform: `rotate(-90 14 ${M.t + ph / 2})` }, svg).textContent = "← close      F1 (Hz)      open →";
+    transform: `rotate(-90 14 ${M.t + ph / 2})` }, svg).textContent = "← open      F1 (Hz)      close →";
 
   drawTrapezoid(svg, x, y);
   const defs = el("defs", {}, svg);
@@ -461,12 +461,31 @@ function renderSoundPanel() {
   updateBestButton();
 }
 
+// the sentences seen for this sound, so ◂ can go back; ▸ steps forward, then asks for a new one
+const sentHist = { vowel: null, list: [], pos: -1 };
+
 async function newSentence() {
   if (rec || state.analyzing || !state.selected) return;
-  const ex = state.sentence?.vowel === state.selected.id ? `&exclude=${state.sentence.id}` : "";
   const vid = state.selected.id;
+  if (sentHist.vowel !== vid) Object.assign(sentHist, { vowel: vid, list: [], pos: -1 });
+  if (sentHist.pos < sentHist.list.length - 1) return showSentence(sentHist.list[++sentHist.pos]);
+  // avoid the ones seen (the current one last: once all are seen, only it is avoided)
+  const seen = sentHist.list.map((x) => x.id).filter((id) => id !== state.sentence?.id);
+  if (state.sentence?.vowel === vid) seen.push(state.sentence.id);
+  const ex = seen.length ? `&exclude=${encodeURIComponent(seen.join(","))}` : "";
   const s = await (await fetch(`/api/sentence?vowel=${vid}${ex}`)).json();
   if (state.selected?.id !== vid) return; // moved on meanwhile
+  sentHist.list.push(s);
+  sentHist.pos = sentHist.list.length - 1;
+  showSentence(s);
+}
+
+function prevSentence() {
+  if (rec || state.analyzing || sentHist.vowel !== state.selected?.id || sentHist.pos <= 0) return;
+  showSentence(sentHist.list[--sentHist.pos]);
+}
+
+function showSentence(s) {
   state.sentence = s;
   stopPlayback();
   clearReading();
@@ -675,7 +694,9 @@ function updateRec() {
   b.disabled = state.analyzing;
   b.textContent = rec ? "■ Stop" : state.analyzing ? "Analyzing…" : state.result ? "● Try again" : "● Record";
   b.title = state.player ? "" : "Add or pick a player first (👤 menu)";
-  $("new-sentence").disabled = Boolean(rec) || state.analyzing;
+  const busy = Boolean(rec) || state.analyzing;
+  $("next-sentence").disabled = busy;
+  $("prev-sentence").disabled = busy || sentHist.vowel !== state.selected?.id || sentHist.pos <= 0;
 }
 
 async function startRecording() {
@@ -768,7 +789,8 @@ function toggleRecord() {
 }
 
 $("rec").addEventListener("click", toggleRecord);
-$("new-sentence").addEventListener("click", newSentence);
+$("next-sentence").addEventListener("click", newSentence);
+$("prev-sentence").addEventListener("click", prevSentence);
 $("play").addEventListener("click", togglePlay);
 $("play-best").addEventListener("click", toggleBest);
 // Space records / stops in the sound view, unless a control that takes Space has the focus

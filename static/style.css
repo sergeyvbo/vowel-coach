@@ -173,9 +173,10 @@ details.how p { margin: 4px 0 2px; }
 .stat b { display: block; font-size: 16px; line-height: 1.2; }
 .stat small { display: block; color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat b.green { color: #1f7a44; } .stat b.yellow { color: #8a6d00; } .stat b.red { color: #b02a2a; }
-.say { display: flex; align-items: stretch; gap: 6px; margin-top: 8px; }
+.say { display: flex; align-items: stretch; margin-top: 8px; }
 .say #sentence { flex: 1; margin: 0; }
-.say-tools { display: flex; flex-direction: column; gap: 3px; }
+.say .sent-nav { min-width: 0; width: 22px; padding: 0; font-size: 16px; }
+.say-tools { display: flex; flex-direction: column; gap: 3px; flex: none; width: 112px; margin-left: 6px; } /* fixed: "My best (87)" vs "My best" must not move the ▸ button */
 .say-tools button { min-width: 0; padding: 0 10px; }
 .recrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; }
 #rec { font-size: 15px; min-width: 160px; min-height: 38px; }

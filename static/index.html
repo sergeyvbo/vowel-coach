@@ -70,7 +70,9 @@
           <div class="stats" id="stats"></div>
 
           <div class="say">
+            <button id="prev-sentence" class="sent-nav" title="Previous sentence" aria-label="Previous sentence">◂</button>
             <p id="sentence" class="sunken"></p>
+            <button id="next-sentence" class="sent-nav" title="Next sentence" aria-label="Next sentence">▸</button>
             <div class="say-tools">
               <button id="play" title="Hear a model reading (synthetic American voice)">▶ Listen</button>
               <button id="play-best" title="Hear your best-scoring recording of this sentence" disabled>▶ My best</button>
@@ -80,7 +82,6 @@
           <p id="reading" hidden></p>
           <div class="recrow">
             <button id="rec" class="big">● Record</button>
-            <button id="new-sentence">Next sentence ▸</button>
             <span class="hint">or press <kbd>Space</kbd></span>
           </div>
           <p id="status" aria-live="polite"></p>

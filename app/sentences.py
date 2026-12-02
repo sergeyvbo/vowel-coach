@@ -223,8 +223,13 @@ def get_sentence(sentence_id: str) -> Sentence:
 
 
 def pick_sentence(vowel: str, exclude: str | None = None) -> Sentence:
+    """A random sentence for the vowel, avoiding `exclude` (comma-separated ids, the current one last).
+    Once every sentence has been seen, only the current one is avoided."""
     options = [s for s in _BANK.values() if s.vowel == vowel]
     if not options:
         raise KeyError(vowel)
-    others = [s for s in options if s.id != exclude]
+    seen = [x for x in (exclude or "").split(",") if x]
+    others = [s for s in options if s.id not in seen]
+    if not others and seen:
+        others = [s for s in options if s.id != seen[-1]]
     return random.choice(others or options)
