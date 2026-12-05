@@ -996,7 +996,8 @@ function drawContrastFocus(svg, x, y) {
 
 const TRAIL_MS = 3000; // the trail fades over this long
 const ROUNDED = new Set(["uw", "uh", "ow", "ao", "oy"]);
-const live_ = { stop: null, starting: false, aim: null, trail: [], last: null, ceiling: null };
+const CALM_OMEGA = 9; // the calm dot: a critically damped spring, settles in ~0.5 s
+const live_ = { stop: null, starting: false, aim: null, trail: [], last: null, calm: null, ceiling: null };
 const LIVE_STATE = {
   ok: "hearing you", quiet: "too quiet", unvoiced: "no steady voice", lost: "can't find F1/F2",
 };
@@ -1017,7 +1018,7 @@ function renderLiveAll() {
   if (live_.stop && live_.ceiling !== state.targets[0]?.max_formant) stopLive(); // another voice: other ceiling
   $("app-title").textContent = "Vowel Coach — Live chart";
   $("chart-title").textContent = "live";
-  $("chart-status").textContent = "● = your voice now, with a fading trail. Click a sound to aim at it.";
+  $("chart-status").textContent = "Red ● = your voice now, with a fading trail; blue ● = the same, calmed down. Click a sound to aim at it.";
   $("app-status").textContent = live_.stop ? "Listening… sing or hold a vowel. Space or ■ Stop to end."
     : "Press Space or ● Live, then sing or hold a vowel.";
   const level = state.strictness ? `${state.strictness[0].toUpperCase()}${state.strictness.slice(1)}` : "";
@@ -1076,6 +1077,7 @@ function stopLive() {
   live_.stop();
   live_.stop = null;
   live_.last = null;
+  live_.calm = null;
   if (state.view === "live") { renderLivePanel(); drawLive(); $("app-status").textContent = "Press Space or ● Live, then sing or hold a vowel."; }
 }
 
@@ -1087,6 +1089,7 @@ function liveFrame(fr) {
   }
   while (live_.trail.length && now - live_.trail[0].t > TRAIL_MS) live_.trail.shift();
   if (live_.last && now - live_.last.t > 250) live_.last = null; // the dot goes when the voice stops
+  moveCalm(now);
 
   $("lr-f1").textContent = fr.f1 != null ? Math.round(fr.f1) : "—";
   $("lr-f2").textContent = fr.f2 != null ? Math.round(fr.f2) : "—";
@@ -1098,9 +1101,25 @@ function liveFrame(fr) {
   drawLive();
 }
 
-// which way to move, from the latest dot to the target aimed at (in its own spreads, as the scoring)
+// The calm dot follows the raw one on a critically damped spring in log Hz: no overshoot, and a
+// one-frame jump moves it only a little. A new note (after a silence) starts it on the raw dot.
+function moveCalm(now) {
+  const p = live_.last, c = live_.calm;
+  if (!p) { live_.calm = null; return; }
+  if (!c) { live_.calm = { l1: Math.log(p.f1), l2: Math.log(p.f2), v1: 0, v2: 0, t: now, f1: p.f1, f2: p.f2 }; return; }
+  const dt = Math.min(0.05, (now - c.t) / 1000), w = CALM_OMEGA;
+  c.t = now;
+  for (const [l, v, x] of [["l1", "v1", Math.log(p.f1)], ["l2", "v2", Math.log(p.f2)]]) {
+    c[v] += (w * w * (x - c[l]) - 2 * w * c[v]) * dt;
+    c[l] += c[v] * dt;
+  }
+  c.f1 = Math.exp(c.l1);
+  c.f2 = Math.exp(c.l2);
+}
+
+// which way to move, from the calm dot to the target aimed at (in its own spreads, as the scoring)
 function renderAimMove() {
-  const box = $("aim-move"), t = live_.aim && state.targets.find((v) => v.id === live_.aim.id), p = live_.last;
+  const box = $("aim-move"), t = live_.aim && state.targets.find((v) => v.id === live_.aim.id), p = live_.calm;
   box.className = "aim-move";
   if (!t) { box.textContent = ""; return; }
   if (!p) { box.textContent = live_.stop ? "Sing or hold a vowel…" : "Press ● Live to start."; return; }
@@ -1134,12 +1153,16 @@ function drawLive() {
     el("line", { class: "live-trail", x1: ax, y1: ay, x2: bx, y2: by,
       opacity: (0.7 * (1 - (now - q.t) / TRAIL_MS)).toFixed(2) }, g);
   }
-  const p = live_.last;
+  const p = live_.last, c = live_.calm;
   if (!p) return;
-  const [cx, cy, out] = at(p);
   const t = live_.aim && state.targets.find((v) => v.id === live_.aim.id);
-  if (t) el("line", { class: "live-aim", x1: cx, y1: cy, x2: s.x(t.f2), y2: s.y(t.f1) }, g);
-  el("circle", { class: "live-dot" + (out ? " out" : ""), cx, cy, r: 9 }, g);
+  if (c) {
+    const [kx, ky, kout] = at(c);
+    if (t) el("line", { class: "live-aim", x1: kx, y1: ky, x2: s.x(t.f2), y2: s.y(t.f1) }, g);
+    el("circle", { class: "live-calm" + (kout ? " out" : ""), cx: kx, cy: ky, r: 11 }, g);
+  }
+  const [cx, cy, out] = at(p);
+  el("circle", { class: "live-dot" + (out ? " out" : ""), cx, cy, r: 6 }, g);
 }
 
 $("live-btn").addEventListener("click", toggleLive);
@@ -1222,8 +1245,9 @@ const HELP = {
   keys: `<p><kbd>Space</kbd> — record / stop (on a sound's page); live on / off (on the live chart)<br><kbd>Tab</kbd>, <kbd>Enter</kbd> — move
     between and pick sounds on the chart<br>Browser <b>Back</b> — return to My sounds</p>`,
   live: `<p>The <b>live chart</b> (Go menu) follows your voice: sing or hold a vowel and a red dot shows where it
-    sits — left/right is front/back (F2), up/down is close/open (F1). Click a sound to aim at it; the panel says
-    which way to move. Nothing is scored or saved.</p><p>It's measured in your browser the way the server measures
+    sits — left/right is front/back (F2), up/down is close/open (F1). A bigger blue dot follows the red one calmly
+    (damped), so a sudden jump doesn't throw it. Click a sound to aim at it; the panel says
+    which way to move from the blue dot. Nothing is scored or saved.</p><p>It's measured in your browser the way the server measures
     your words, so the dot means the same as a word's dot. Held vowels are a little more extreme than in speech.</p>`,
 };
 

@@ -20,8 +20,9 @@ attempts, How to make it), **Options** (strictness, listen speed), **Help**, and
 (switch, new, edit, delete).
 
 **Live chart** (experimental; Go menu, or `#live`): press **● Live** (or Space) and sing or hold a vowel; a red
-dot follows it on the chart with a 3-second trail. Click a sound to aim at it: its ellipse appears and the panel
-says which way to move (more open / close / back / front, from the dot's distance in the target's own spreads).
+dot follows it on the chart with a 3-second trail, and a blue dot follows the red one on a critically damped
+spring (in log Hz, settling in ~0.5 s), so one-frame jumps barely move it. Click a sound to aim at it: its ellipse appears and the panel
+says which way to move (more open / close / back / front, from the blue dot's distance in the target's own spreads).
 Nothing is scored or saved. The formants are measured in the browser (`static/live.js`) the way the server
 measures words: Burg LPC, 5 formants, the voice's Praat ceiling, 25 ms Gaussian window, pre-emphasis from
 50 Hz; only voiced, loud-enough frames count, smoothed by a median of the last 5 (~80 ms). Against Praat on
