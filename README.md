@@ -15,9 +15,21 @@ word. You get a 0–100 score and can retry.
   becomes Try again), the result, this sound's pairs and a leaderboard. The chart shows this sound and the
   ones it's confused with; the rest fade.
 
-The menu bar holds the rest: **Go** (My sounds, Practise next, recent sounds), **View** (clear earlier
+The menu bar holds the rest: **Go** (My sounds, Practise next, the live chart, recent sounds), **View** (clear earlier
 attempts, How to make it), **Options** (strictness, listen speed), **Help**, and the **👤 player** menu
 (switch, new, edit, delete).
+
+**Live chart** (experimental; Go menu, or `#live`): press **● Live** (or Space) and sing or hold a vowel; a red
+dot follows it on the chart with a 3-second trail. Click a sound to aim at it: its ellipse appears and the panel
+says which way to move (more open / close / back / front, from the dot's distance in the target's own spreads).
+Nothing is scored or saved. The formants are measured in the browser (`static/live.js`) the way the server
+measures words: Burg LPC, 5 formants, the voice's Praat ceiling, 25 ms Gaussian window, pre-emphasis from
+50 Hz; only voiced, loud-enough frames count, smoothed by a median of the last 5 (~80 ms). Against Praat on
+2,485 voiced frames (12 of the player's recordings, 12 model readings): median error F1 1.8 %, F2 1.2 %; 10 %
+of frames off by over 20 %, mostly consonant transitions, which a held vowel doesn't have; 0.6 ms per frame.
+On synthetic held vowels it recovers the formants at a 110 Hz pitch, but from ~220 Hz F1 snaps to a
+harmonic, in Praat as much as here: the panel warns above 300 Hz and the advice is to sing low. Held vowels
+come out a little more extreme than in connected speech, so targets (from speech) can look slightly off.
 
 Besides the vowel's position, the score breakdown shows:
 
@@ -210,6 +222,7 @@ browser mic ──raw PCM──▶ WAV ──▶ POST /api/analyze
 | `app/vowelmap.py` | The player's vowel map: each vowel's average vs. the target, what to practise next |
 | `app/scoring.py` | All thresholds (ellipse size, color cut-offs, score curve) |
 | `static/` | Vanilla JS UI: SVG chart, AudioWorklet recorder, WAV encoder |
+| `static/live.js` | The live chart's in-browser formant tracker (Praat's Burg method in JS) and mic loop |
 | `static/audio/` | Model readings: best-of-N takes (`scripts/make_audio.py`, `chatterbox_takes.py`, `score_takes.py`) |
 
 Browser audio processing (echo cancellation, noise suppression, AGC) is disabled because it distorts formants.

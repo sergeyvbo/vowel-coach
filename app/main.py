@@ -37,7 +37,9 @@ def vowels(voice: str = "man"):
         lo1, hi1, lo2, hi2 = PLAUSIBLE_HZ[voice]
         limits = {"f1": [lo1, hi1], "f2": [lo2, hi2]}  # the chart never zooms out beyond these
         level = settings.strictness()
-        return [{**t.to_dict(), "ellipse_z": scoring.GREEN_MAX_Z, "limits": limits, "strictness": level}
+        # max_formant: the Praat ceiling, for the live chart's in-browser tracker (static/live.js)
+        return [{**t.to_dict(), "ellipse_z": scoring.GREEN_MAX_Z, "limits": limits, "strictness": level,
+                 "max_formant": MAX_FORMANT_HZ[voice]}
                 for t in targets]
     except ValueError as e:
         raise HTTPException(400, str(e))

@@ -37,6 +37,7 @@ class Reference(unittest.TestCase):
         vs = main.vowels("woman")
         self.assertEqual(len(vs), 15)
         self.assertEqual(vs[0]["limits"]["f1"], [220.0, 1250.0])
+        self.assertEqual(vs[0]["max_formant"], 5750.0)  # the live chart tracks with the server's ceiling
         self.assertEqual(status(main.vowels, "robot"), 400)
 
     def test_sentence(self):
