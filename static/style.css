@@ -239,6 +239,9 @@ details.how p { margin: 4px 0 2px; }
 #chart .pt.hl { opacity: 1; stroke: #000; stroke-width: 2.5; }
 #chart .glide.user.hl { opacity: 1; }
 #chart .glide.model.hl { opacity: 1; stroke-width: 2; }
+/* diphthongs: one average arrow per reading; a word's own arrow only while it's hovered */
+#chart .glide.word:not(.hl) { display: none; }
+#chart .glide.user.mean { stroke-width: 2.5; }
 
 /* vowel contrasts: XP-style segmented meters in the score colour */
 /* the player's vowel map */

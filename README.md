@@ -39,7 +39,7 @@ Besides the vowel's position, the score breakdown shows:
   *your own* other vowels, so it unlocks once you have practised at least one other vowel.
   Counts for 20 % of the score.
 - **Glide** (/eɪ/, /oʊ/, /aɪ/, /aʊ/, /ɔɪ/): these should move toward [ɪ] / [ʊ]. The chart draws your 20 %→80 % movement as
-  an arrow next to the native one (dashed green). Averaged 50/50 with position per word. Shown but not
+  one arrow per attempt (the average of its words; hover a word for its own) next to the native one (dashed green). Averaged 50/50 with position per word. Shown but not
   scored for kids (formant tracking in children's voices is too noisy).
 - **R-colouring** (/ɝ/): F3 must drop low; a "European" ö-like vowel has the right F1/F2 but a high F3.
   Averaged 50/50 with position per word. Dots from earlier

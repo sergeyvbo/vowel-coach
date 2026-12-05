@@ -164,13 +164,26 @@ function drawChart() {
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
   }
 
-  // model reading (▶ Listen): blue, under the user's points
-  // diphthongs also get a glide arrow (thin, faint, dashed; full strength when its word is hovered)
-  for (const p of state.reading?.points || []) {
-    if (p.f1_20 != null) {
-      el("line", { class: "glide model", x1: x(p.f2_20), y1: y(p.f1_20), x2: x(p.f2_80), y2: y(p.f1_80),
-        "marker-end": "url(#arrow-model)", "clip-path": "url(#plot-area)", "data-w": wkey(p.word) }, svg);
+  // diphthongs: one glide arrow per reading, from the words' average start (20%) to their average end (80%);
+  // each word's own arrow shows only while that word is hovered
+  const glides = (points, cls, attrs = {}) => {
+    const g = points.filter((p) => p.f1_20 != null);
+    if (!g.length) return;
+    const avg = (k) => g.reduce((s, p) => s + p[k], 0) / g.length;
+    for (const p of g) {
+      el("line", { class: `glide ${cls} word`, x1: x(p.f2_20), y1: y(p.f1_20), x2: x(p.f2_80), y2: y(p.f1_80),
+        "marker-end": `url(#arrow-${cls})`, "clip-path": "url(#plot-area)", "data-w": wkey(p.word) }, svg);
     }
+    el("line", { class: `glide ${cls} mean`, x1: x(avg("f2_20")), y1: y(avg("f1_20")), x2: x(avg("f2_80")),
+      y2: y(avg("f1_80")), "marker-end": `url(#arrow-${cls})`, "clip-path": "url(#plot-area)", ...attrs }, svg)
+      .appendChild(el("title")).textContent = g.length > 1
+        ? `Average glide of ${g.length} words (start → end of the vowel); hover a word for its own`
+        : "Glide (start → end of the vowel)";
+  };
+
+  // model reading (▶ Listen): blue, under the user's points
+  glides(state.reading?.points || [], "model");
+  for (const p of state.reading?.points || []) {
     const c = el("circle", { class: "pt model", cx: x(p.f2), cy: y(p.f1), r: 6, "data-w": wkey(p.word) }, svg);
     hoverDot(c, p, 0, "model reading");
   }
@@ -181,12 +194,8 @@ function drawChart() {
   const hist = attempts();
   for (let age = hist.length - 1; age >= 0; age--) {
     const opacity = 1 - age / (FADE_ATTEMPTS + 1);
+    glides(hist[age].points, "user", { opacity: (opacity * 0.8).toFixed(2) });
     for (const p of hist[age].points) {
-      if (p.f1_20 != null) {
-        el("line", { class: "glide user", x1: x(p.f2_20), y1: y(p.f1_20), x2: x(p.f2_80), y2: y(p.f1_80),
-          "marker-end": "url(#arrow-user)", opacity: (opacity * 0.8).toFixed(2), "clip-path": "url(#plot-area)",
-          "data-w": wkey(p.word) }, svg);
-      }
       const c = el("circle", { class: `pt ${p.color}${age ? " old" : ""}`, cx: x(p.f2), cy: y(p.f1),
         r: age ? 5 : 7, opacity: opacity.toFixed(2), "data-w": wkey(p.word) }, svg);
       hoverDot(c, p, age);
