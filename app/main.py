@@ -1,11 +1,13 @@
 import functools
 import math
+import os
 import statistics
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -26,6 +28,15 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Vowel Coach", lifespan=lifespan)
+
+# the page can also be served from GitHub Pages and call this server through a tunnel;
+# VOWEL_COACH_ORIGINS (comma-separated) overrides which sites may do that
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=os.environ.get("VOWEL_COACH_ORIGINS", "https://sergeyvbo.github.io").split(","),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.middleware("http")

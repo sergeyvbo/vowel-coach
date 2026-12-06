@@ -2,8 +2,9 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\share.ps1 [-Port 8000]
 #
-# Prints a https://<random-words>.trycloudflare.com address (also copied to the clipboard) that
-# works on any phone or computer, microphone included. The address changes on every start.
+# Prints the GitHub Pages link with ?api=https://<random-words>.trycloudflare.com (also copied to the
+# clipboard) that works on any phone or computer, microphone included. The tunnel address changes on
+# every start; a browser that opened an older link asks for the new address (or open the new link).
 # Anyone who has the address can use the app while this runs. Press Ctrl+C to stop sharing.
 param([int]$Port = 8000)
 $ErrorActionPreference = "Stop"
@@ -55,9 +56,11 @@ try {
             Select-Object -First 1
         if ($m) { $url = $m.Matches[0].Value }
     }
-    Set-Clipboard $url
+    $pages = "https://sergeyvbo.github.io/vowel-coach/?api=$url"
+    Set-Clipboard $pages
     Write-Host ""
-    Write-Host "  Vowel Coach is shared at:  $url" -ForegroundColor Green
+    Write-Host "  Vowel Coach is shared at:  $pages" -ForegroundColor Green
+    Write-Host "  (or directly:              $url)"
     Write-Host "  (copied to the clipboard; it can take ~30 s before the address resolves)"
     Write-Host ""
     Write-Host "Press Ctrl+C to stop sharing."

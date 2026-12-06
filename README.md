@@ -163,8 +163,12 @@ powershell -ExecutionPolicy Bypass -File scripts\share.ps1
 
 Starts the app (if it isn't already running on port 8000) and a free Cloudflare
 [quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/),
-then prints a `https://<random-words>.trycloudflare.com` address and copies it to the clipboard. HTTPS
-means the microphone works on phones too. Everyone shares the players and high scores in
+then prints `https://sergeyvbo.github.io/vowel-coach/?api=https://<random-words>.trycloudflare.com` and
+copies it to the clipboard. The page itself (`static/`) is on GitHub Pages (published by
+`.github/workflows/pages.yml` on every push to `main` that touches `static/`); only the API runs here,
+reached through the tunnel. The page remembers the `?api=` address; when it can't reach it (a new tunnel),
+it asks for the new one. The server accepts calls from `https://sergeyvbo.github.io` (CORS; set
+`VOWEL_COACH_ORIGINS` to change). HTTPS means the microphone works on phones too. Everyone shares the players and high scores in
 `data/players.json` on this PC. Ctrl+C stops sharing. Logs: `data/share-*.log`.
 
 - The address changes on every start; a fixed one needs a free Cloudflare account and your own domain

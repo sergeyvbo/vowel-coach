@@ -7,7 +7,29 @@ const MAX_RECORD_SEC = 15;
 const FADE_ATTEMPTS = 10; // an attempt's dots fade out over this many later attempts
 
 const KEY = { player: "vowelCoach.playerId", speed: "vowelCoach.listenSpeed", recent: "vowelCoach.recent",
-  how: "vowelCoach.howOpen" };
+  how: "vowelCoach.howOpen", api: "vowelCoach.api" };
+
+// The backend's address. Empty = this page's own server (uvicorn serves both). When the page is hosted
+// elsewhere (GitHub Pages), open it once with ?api=https://<tunnel>; the address is remembered.
+const API = (() => {
+  const url = new URL(location.href);
+  const given = url.searchParams.get("api");
+  if (given !== null) {
+    localStorage.setItem(KEY.api, given.replace(/\/+$/, ""));
+    url.searchParams.delete("api");
+    history.replaceState(null, "", url);
+  }
+  return localStorage.getItem(KEY.api) || "";
+})();
+const api = (path, opts) => fetch(API + path, opts);
+
+function askForBackend() {
+  const given = prompt("Can't reach the Vowel Coach server" + (API ? ` at ${API}` : "") +
+    ".\nPaste its address (e.g. https://something.trycloudflare.com):", API);
+  if (given === null) return;
+  localStorage.setItem(KEY.api, given.trim().replace(/\/+$/, ""));
+  location.reload();
+}
 
 // history: player id -> vowel id -> results, newest first (index = how many attempts ago)
 // reading: analysis of the model reading (▶ Listen) of the current sentence, drawn as blue dots
@@ -592,7 +614,7 @@ async function newSentence() {
   const seen = sentHist.list.map((x) => x.id).filter((id) => id !== state.sentence?.id);
   if (state.sentence?.vowel === vid) seen.push(state.sentence.id);
   const ex = seen.length ? `&exclude=${encodeURIComponent(seen.join(","))}` : "";
-  const s = await (await fetch(`/api/sentence?vowel=${vid}${ex}`)).json();
+  const s = await (await api(`/api/sentence?vowel=${vid}${ex}`)).json();
   if (state.selected?.id !== vid) return; // moved on meanwhile
   sentHist.list.push(s);
   sentHist.pos = sentHist.list.length - 1;
@@ -757,7 +779,7 @@ async function showReading() {
   $("reading").hidden = false;
   $("reading").textContent = "Model reading: analysing…";
   try {
-    const res = await fetch(`/api/reading?sentence_id=${encodeURIComponent(sid)}&voice=${v}`);
+    const res = await api(`/api/reading?sentence_id=${encodeURIComponent(sid)}&voice=${v}`);
     const body = await res.json();
     if (!res.ok) throw new Error(body.detail || res.statusText);
     if (state.sentence?.id !== sid || voice() !== v) return; // moved on meanwhile
@@ -806,7 +828,7 @@ function toggleBest() {
   if (!b) return;
   if (!modelAudio.paused) modelAudio.pause();
   // ?v=: a new best replaces the file under the same URL
-  const src = `/api/players/${state.player.id}/recordings/${state.sentence.id}?v=${encodeURIComponent(b.at)}`;
+  const src = API + `/api/players/${state.player.id}/recordings/${state.sentence.id}?v=${encodeURIComponent(b.at)}`;
   if (!bestAudio.src.endsWith(src)) bestAudio.src = src;
   bestAudio.currentTime = 0;
   bestAudio.playbackRate = state.speed;
@@ -886,7 +908,7 @@ async function analyze(wav) {
     form.append("audio", wav, "take.wav");
     form.append("sentence_id", state.sentence.id);
     form.append("player_id", state.player.id);
-    const res = await fetch("/api/analyze", { method: "POST", body: form });
+    const res = await api("/api/analyze", { method: "POST", body: form });
     const body = await res.json();
     if (!res.ok) throw new Error(body.detail || res.statusText);
     if (body.strictness !== state.strictness) await syncStrictness(body.strictness); // switched elsewhere
@@ -949,7 +971,7 @@ async function mergeBrowserPlayers() {
   const raw = localStorage.getItem("vowelCoach.players");
   if (!raw) return;
   try {
-    const res = await fetch("/api/players/merge", {
+    const res = await api("/api/players/merge", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: raw,
     });
     if (res.ok) localStorage.removeItem("vowelCoach.players");
@@ -958,7 +980,7 @@ async function mergeBrowserPlayers() {
 
 async function loadPlayers() {
   await mergeBrowserPlayers();
-  state.players = await (await fetch("/api/players")).json();
+  state.players = await (await api("/api/players")).json();
   const saved = localStorage.getItem(KEY.player);
   state.player = state.players.find((p) => p.id === saved) || null;
   if (!state.players.length) openPlayerForm();
@@ -1014,7 +1036,7 @@ async function savePlayer(e) {
   e.preventDefault();
   const f = e.target, id = f.dataset.editing;
   const body = { name: f.elements.name.value, sex: f.elements.sex.value, age: f.elements.age.value };
-  const res = await fetch(id ? `/api/players/${id}` : "/api/players", {
+  const res = await api(id ? `/api/players/${id}` : "/api/players", {
     method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await res.json();
@@ -1035,7 +1057,7 @@ async function savePlayer(e) {
 async function deletePlayer(p) {
   if (rec || state.analyzing) return;
   if (!confirm(`Delete ${p.name} and all their high scores?`)) return;
-  const res = await fetch(`/api/players/${p.id}`, { method: "DELETE" });
+  const res = await api(`/api/players/${p.id}`, { method: "DELETE" });
   if (!res.ok) return;
   state.players = state.players.filter((x) => x.id !== p.id);
   delete state.history[p.id];
@@ -1059,7 +1081,7 @@ $("player-form").addEventListener("submit", savePlayer);
 async function loadPlayerData() {
   const id = state.player?.id;
   if (!id) { state.vowelMap = null; state.contrasts = []; renderAll(); return; }
-  const [m, c] = await Promise.all([fetch(`/api/players/${id}/vowel-map`), fetch(`/api/players/${id}/contrasts`)]);
+  const [m, c] = await Promise.all([api(`/api/players/${id}/vowel-map`), api(`/api/players/${id}/contrasts`)]);
   if (id !== state.player?.id) return; // switched player meanwhile
   state.vowelMap = m.ok ? await m.json() : null;
   state.contrasts = c.ok ? await c.json() : [];
@@ -1338,12 +1360,12 @@ for (const win of document.querySelectorAll("main > .window[id]")) {
 // ---------- strictness (app-wide; scores and bests are kept per level) ----------
 
 async function loadSettings() {
-  state.strictness = (await (await fetch("/api/settings")).json()).strictness;
+  state.strictness = (await (await api("/api/settings")).json()).strictness;
 }
 
 async function loadTargets() {
-  state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
-  state.pairs = (await (await fetch("/api/pairs")).json()).map(pairSound).filter(Boolean);
+  state.targets = await (await api(`/api/vowels?voice=${voice()}`)).json();
+  state.pairs = (await (await api("/api/pairs")).json()).map(pairSound).filter(Boolean);
   if (state.selected) state.selected = findSound(state.selected.id) || null;
   state.result = null;
   $("result").hidden = true;
@@ -1354,16 +1376,16 @@ async function loadTargets() {
 async function syncStrictness(level) {
   state.strictness = level;
   state.history = {};
-  state.players = await (await fetch("/api/players")).json();
+  state.players = await (await api("/api/players")).json();
   state.player = state.players.find((p) => p.id === state.player?.id) || state.player;
-  state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
+  state.targets = await (await api(`/api/vowels?voice=${voice()}`)).json();
   state.pairs = state.pairs.map((p) => pairSound(p)).filter(Boolean); // new targets' symbols, same pairs
   if (state.selected) state.selected = findSound(state.selected.id);
 }
 
 async function changeStrictness(level) {
   if (rec || state.analyzing || level === state.strictness) return;
-  const res = await fetch("/api/settings", {
+  const res = await api("/api/settings", {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ strictness: level }),
   });
   if (!res.ok) return;
@@ -1377,4 +1399,7 @@ async function changeStrictness(level) {
 // ---------- start ----------
 
 setSpeed(localStorage.getItem(KEY.speed) ?? 1);
-loadSettings().then(loadPlayers).then(loadTargets).then(() => { route(); loadPlayerData(); });
+api("/api/settings").then((r) => { if (!r.ok) throw new Error(r.status); }).then(
+  () => loadSettings().then(loadPlayers).then(loadTargets).then(() => { route(); loadPlayerData(); }),
+  askForBackend,
+);
