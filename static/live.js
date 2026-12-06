@@ -150,8 +150,9 @@ const SMOOTH = 5; // median of the last frames (~80 ms at 60 fps)
 
 // Calls onFrame({ f1, f2, f0, db, state }) about 60 times a second; state is "ok", "quiet", "unvoiced"
 // or "lost" (voiced, but no plausible F1/F2). f1/f2 are smoothed (median of recent good frames, in log Hz).
-export async function startLive({ ceiling, limits, onFrame }) {
-  const stream = await navigator.mediaDevices.getUserMedia({
+// Listens to `stream` if given (left running on stop: its owner ends it), else opens the mic itself.
+export async function startLive({ ceiling, limits, onFrame, stream: given = null }) {
+  const stream = given || await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
   });
   const ctx = new AudioContext();
@@ -188,7 +189,7 @@ export async function startLive({ ceiling, limits, onFrame }) {
   return () => {
     stopped = true;
     cancelAnimationFrame(raf);
-    stream.getTracks().forEach((t) => t.stop());
+    if (!given) stream.getTracks().forEach((t) => t.stop());
     ctx.close();
   };
 }

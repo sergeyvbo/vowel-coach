@@ -34,7 +34,6 @@ const partners = (id) => pairRows(id).map((c) => (c.a === id ? c.b : c.a));
 // ---------- chart ----------
 
 function mapShown() {
-  if (state.view === "live") return [];
   return (state.player && state.vowelMap?.vowels.filter((v) => v.score != null)) || [];
 }
 
@@ -49,8 +48,7 @@ function ranges() {
   for (const r of [...attempts(), ...(state.reading ? [state.reading] : [])])
     for (const p of r.points) { f1s.push(p.f1); f2s.push(p.f2); }
   for (const v of mapShown()) { f1s.push(v.f1); f2s.push(v.f2); }
-  // live: held and sung vowels go further out than in speech; leave room around the targets
-  const m1 = state.view === "live" ? 90 : 40, m2 = state.view === "live" ? 300 : 100;
+  const m1 = 40, m2 = 100;
   // never zoom out beyond plausible vowel formants (the server drops measurements outside them)
   const lim = state.targets[0]?.limits || { f1: [0, Infinity], f2: [0, Infinity] };
   const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
@@ -76,14 +74,12 @@ function drawChart() {
   // Front (high F2) on the left, close (low F1) at the top.
   const x = (f2) => M.l + ((r.f2[1] - f2) / (r.f2[1] - r.f2[0])) * pw;
   const y = (f1) => M.t + ((f1 - r.f1[0]) / (r.f1[1] - r.f1[0])) * ph;
-  const live = state.view === "live";
-  state.scale = { x, y, r, pw, ph };
-  const cur = live ? live_.aim : state.selected;
+  state.scale = { x, y, r, pw, ph }; // for the live dot
+  const cur = state.selected;
   const sel = cur && state.targets.find((t) => t.id === cur.id);
-  // sound view: that sound and the ones it's confused with stay in front, the rest fade;
-  // live chart: every sound stays, only the one aimed at gets its ellipse
-  const focus = sel ? new Set(live ? [sel.id] : [sel.id, ...partners(sel.id)]) : null;
-  const faded = (id) => Boolean(!live && focus && !focus.has(id));
+  // sound view: that sound and the ones it's confused with stay in front, the rest fade
+  const focus = sel ? new Set([sel.id, ...partners(sel.id)]) : null;
+  const faded = (id) => Boolean(focus && !focus.has(id));
 
   // grid + ticks
   for (let f = Math.ceil(r.f2[0] / 250) * 250; f <= r.f2[1]; f += 250) {
@@ -159,7 +155,7 @@ function drawChart() {
     el("circle", { cx: pos[0], cy: pos[1], r: 18 }, g);
     el("text", { x: pos[0], y: pos[1] }, g).textContent = t.ipa;
     el("title", {}, g).textContent = `${t.ipa} — ${t.keyword} (“${t.example}”)`;
-    const pick = () => (live ? setAim(t) : go(t.id));
+    const pick = () => go(t.id);
     g.addEventListener("click", pick);
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
   }
@@ -201,7 +197,7 @@ function drawChart() {
       hoverDot(c, p, age);
     }
   }
-  if (live) { el("g", { id: "live-layer", "clip-path": "url(#plot-area)" }, svg); drawLive(); }
+  if (sel) { el("g", { id: "live-layer", "clip-path": "url(#plot-area)" }, svg); drawLive(); }
 }
 
 // IPA-style vowel trapezoid, anchored on the current reference group's corner vowels:
@@ -313,16 +309,15 @@ function route() {
   if (rec || state.analyzing) return;
   const id = decodeURIComponent(location.hash.slice(1));
   const t = state.targets.find((v) => v.id === id);
-  if (id === "live") showLive();
-  else if (t) openSound(t);
+  if (t) openSound(t);
   else showOverview();
 }
 window.addEventListener("hashchange", route);
 
 function showView(name) {
-  if (name !== "live") stopLive();
+  if (name !== "sound") stopLive();
   state.view = name;
-  for (const v of ["overview", "sound", "live"]) $(v).hidden = v !== name;
+  for (const v of ["overview", "sound"]) $(v).hidden = v !== name;
 }
 
 function showOverview() {
@@ -350,7 +345,6 @@ async function openSound(t) {
 
 // everything that depends on the player, the targets, the map or the contrasts
 function renderAll() {
-  if (state.view === "live") return renderLiveAll();
   const t = state.selected;
   $("app-title").textContent = t ? `Vowel Coach — /${t.ipa}/ ${t.keyword}` : "Vowel Coach — My sounds";
   $("chart-title").textContent = t ? `/${t.ipa}/ and its neighbours` : (state.player ? "your vowel map" : "the vowels of American English");
@@ -741,6 +735,7 @@ async function startRecording() {
   mute.gain.value = 0;
   src.connect(node).connect(mute).connect(ctx.destination);
   rec = { stream, ctx, chunks, timer: setTimeout(stopRecording, MAX_RECORD_SEC * 1000) };
+  startLiveDots(stream);
   updateRec();
   $("status").textContent = "Recording… read the sentence, then press Stop (or Space).";
 }
@@ -749,6 +744,7 @@ async function stopRecording() {
   if (!rec) return;
   const { stream, ctx, chunks, timer } = rec;
   rec = null;
+  stopLive();
   clearTimeout(timer);
   stream.getTracks().forEach((t) => t.stop());
   const rate = ctx.sampleRate;
@@ -819,13 +815,12 @@ $("next-sentence").addEventListener("click", newSentence);
 $("prev-sentence").addEventListener("click", prevSentence);
 $("play").addEventListener("click", togglePlay);
 $("play-best").addEventListener("click", toggleBest);
-// Space records / stops in the sound view, unless a control that takes Space has the focus
+// Space records / stops in the sound view, unless a dialog is open or a control that takes Space has the focus
 document.addEventListener("keydown", (e) => {
-  if (e.code !== "Space" || !$("player-dialog").hidden || !$("info-dialog").hidden) return;
-  if (state.view !== "live" && !state.selected) return;
+  if (e.code !== "Space" || !$("player-dialog").hidden || !$("info-dialog").hidden || state.view !== "sound") return;
   if (e.target.closest?.("button, input, select, textarea, summary, [role=button]")) return;
   e.preventDefault();
-  if (state.view === "live") toggleLive(); else toggleRecord();
+  toggleRecord();
 });
 
 // forget the earlier attempts' dots/arrows for this sound (and the model reading's); scores stay
@@ -1001,93 +996,30 @@ function drawContrastFocus(svg, x, y) {
   }
 }
 
-// ---------- live chart (experimental): sing or hold a vowel, a dot follows it (static/live.js) ----------
+// ---------- live dots while recording: where your voice is right now (static/live.js) ----------
 
 const TRAIL_MS = 3000; // the trail fades over this long
-const ROUNDED = new Set(["uw", "uh", "ow", "ao", "oy"]);
 const CALM_OMEGA = 9; // the calm dot: a critically damped spring, settles in ~0.5 s
-const live_ = { stop: null, starting: false, aim: null, trail: [], last: null, calm: null, ceiling: null };
-const LIVE_STATE = {
-  ok: "hearing you", quiet: "too quiet", unvoiced: "no steady voice", lost: "can't find F1/F2",
-};
+const live_ = { stop: null, trail: [], last: null, calm: null };
 
-function showLive() {
-  showView("live");
-  stopPlayback();
-  state.selected = null;
-  state.sentence = null;
-  state.result = null;
-  state.contrastFocus = null;
-  clearReading();
-  hideTip();
-  renderAll();
-}
-
-function renderLiveAll() {
-  if (live_.stop && live_.ceiling !== state.targets[0]?.max_formant) stopLive(); // another voice: other ceiling
-  $("app-title").textContent = "Vowel Coach — Live chart";
-  $("chart-title").textContent = "live";
-  $("chart-status").textContent = "Red ● = your voice now, with a fading trail; blue ● = the same, calmed down. Click a sound to aim at it.";
-  $("app-status").textContent = live_.stop ? "Listening… sing or hold a vowel. Space or ■ Stop to end."
-    : "Press Space or ● Live, then sing or hold a vowel.";
-  const level = state.strictness ? `${state.strictness[0].toUpperCase()}${state.strictness.slice(1)}` : "";
-  $("chart-level").textContent = `General American${level ? ` · ${level}` : ""}`;
-  $("app-level").textContent = state.player ? `👤 ${state.player.name}` : "no player";
-  renderPlayerMenu();
-  renderMenus();
-  renderLivePanel();
-  drawChart();
-}
-
-function renderLivePanel() {
-  const b = $("live-btn");
-  b.textContent = live_.stop ? "■ Stop" : live_.starting ? "Starting…" : "● Live";
-  b.classList.toggle("recording", Boolean(live_.stop));
-  b.disabled = live_.starting;
-  if (!live_.stop) {
-    for (const id of ["lr-f1", "lr-f2", "lr-f0"]) $(id).textContent = "—";
-    $("lr-state").textContent = "off";
-    $("lr-db").innerHTML = "&nbsp;";
-  }
-  const t = live_.aim;
-  $("aim-text").innerHTML = t
-    ? `Aiming at <b>/${esc(t.ipa)}/ ${esc(t.keyword)}</b> — as in “${esc(t.example)}”. <a href="#" id="aim-off">stop aiming</a>`
-    : "Click a sound on the chart to aim at it: its ellipse appears and this box says which way to move.";
-  $("aim-off")?.addEventListener("click", (e) => { e.preventDefault(); setAim(null); });
-  renderAimMove();
-}
-
-function setAim(t) {
-  live_.aim = t && live_.aim?.id === t.id ? null : t; // clicking it again stops aiming
-  renderLivePanel();
-  drawChart();
-}
-
-async function toggleLive() {
-  if (live_.stop) return stopLive();
-  if (live_.starting || !state.targets.length) return;
-  live_.starting = true;
-  renderLivePanel();
+// follow the recording's stream; the dots are only a guide, so a failure here never stops the recording
+async function startLiveDots(stream) {
   try {
-    live_.ceiling = state.targets[0].max_formant || 5250;
-    live_.stop = await startLive({ ceiling: live_.ceiling, limits: state.targets[0].limits, onFrame: liveFrame });
+    const t0 = state.targets[0];
+    const stop = await startLive({ ceiling: t0.max_formant || 5250, limits: t0.limits, onFrame: liveFrame, stream });
+    if (rec?.stream === stream) live_.stop = stop; else stop(); // already stopped recording
   } catch (err) {
-    $("lr-state").textContent = "no microphone";
-    $("lr-db").textContent = err.name === "NotAllowedError" ? "allow the mic in the browser" : String(err.message || err);
-  } finally {
-    live_.starting = false;
+    console.warn("live dots:", err);
   }
-  if (state.view !== "live") stopLive(); // left while the mic was starting
-  renderLiveAll();
 }
 
 function stopLive() {
-  if (!live_.stop) return;
-  live_.stop();
+  if (live_.stop) live_.stop();
   live_.stop = null;
   live_.last = null;
   live_.calm = null;
-  if (state.view === "live") { renderLivePanel(); drawLive(); $("app-status").textContent = "Press Space or ● Live, then sing or hold a vowel."; }
+  live_.trail = [];
+  drawLive();
 }
 
 function liveFrame(fr) {
@@ -1099,15 +1031,7 @@ function liveFrame(fr) {
   while (live_.trail.length && now - live_.trail[0].t > TRAIL_MS) live_.trail.shift();
   if (live_.last && now - live_.last.t > 250) live_.last = null; // the dot goes when the voice stops
   moveCalm(now);
-
-  $("lr-f1").textContent = fr.f1 != null ? Math.round(fr.f1) : "—";
-  $("lr-f2").textContent = fr.f2 != null ? Math.round(fr.f2) : "—";
-  $("lr-f0").textContent = fr.state === "ok" || fr.state === "lost" ? Math.round(fr.f0) : "—";
-  const high = fr.state === "ok" && fr.f0 > 300; // F1 snaps to a harmonic (synthetic check: from ~220 Hz)
-  $("lr-state").textContent = high ? "pitch too high" : LIVE_STATE[fr.state];
-  $("lr-db").textContent = high ? "F1 unreliable — sing lower" : `${Math.round(fr.db)} dB`;
-  renderAimMove();
-  drawLive();
+  if (state.view === "sound") drawLive();
 }
 
 // The calm dot follows the raw one on a critically damped spring in log Hz: no overshoot, and a
@@ -1124,23 +1048,6 @@ function moveCalm(now) {
   }
   c.f1 = Math.exp(c.l1);
   c.f2 = Math.exp(c.l2);
-}
-
-// which way to move, from the calm dot to the target aimed at (in its own spreads, as the scoring)
-function renderAimMove() {
-  const box = $("aim-move"), t = live_.aim && state.targets.find((v) => v.id === live_.aim.id), p = live_.calm;
-  box.className = "aim-move";
-  if (!t) { box.textContent = ""; return; }
-  if (!p) { box.textContent = live_.stop ? "Sing or hold a vowel…" : "Press ● Live to start."; return; }
-  const a = (p.f1 - t.f1) / t.sd_f1, b = (p.f2 - t.f2) / t.sd_f2, rho = t.rho || 0;
-  const z = Math.sqrt(Math.max(0, (a * a - 2 * rho * a * b + b * b) / (1 - rho * rho)));
-  if (z <= t.ellipse_z) { box.textContent = "✓ In the target — hold it there."; box.classList.add("in"); return; }
-  const say = [];
-  if (a < -0.7) say.push("<b>more open</b>: drop the jaw, lower the tongue");
-  if (a > 0.7) say.push("<b>more close</b>: raise the tongue, close the jaw a little");
-  if (b > 0.7) say.push(`<b>further back</b>: pull the tongue back${ROUNDED.has(t.id) ? ", round the lips" : ""}`);
-  if (b < -0.7) say.push(`<b>further front</b>: push the tongue forward${ROUNDED.has(t.id) ? "" : ", spread the lips"}`);
-  box.innerHTML = `Move ${say.join("; and ") || "a little closer to the ellipse"}.`;
 }
 
 function drawLive() {
@@ -1164,19 +1071,13 @@ function drawLive() {
   }
   const p = live_.last, c = live_.calm;
   if (!p) return;
-  const t = live_.aim && state.targets.find((v) => v.id === live_.aim.id);
   if (c) {
     const [kx, ky, kout] = at(c);
-    if (t) el("line", { class: "live-aim", x1: kx, y1: ky, x2: s.x(t.f2), y2: s.y(t.f1) }, g);
     el("circle", { class: "live-calm" + (kout ? " out" : ""), cx: kx, cy: ky, r: 11 }, g);
   }
   const [cx, cy, out] = at(p);
   el("circle", { class: "live-dot" + (out ? " out" : ""), cx, cy, r: 6 }, g);
 }
-
-$("live-btn").addEventListener("click", toggleLive);
-$("live-clear").addEventListener("click", () => { live_.trail = []; drawLive(); });
-$("live-back").addEventListener("click", () => go(null));
 
 // ---------- menu bar (XP style): Go, View, Options, Help, and the player menu ----------
 
@@ -1215,7 +1116,6 @@ function renderMenus() {
   fillMenu($("menu-go"), [
     { text: "My sounds", action: () => go(null), disabled: busy },
     { text: wt ? `Practise next (/${wt.ipa}/)` : "Practise next", action: () => go(wt?.id), disabled: busy || !wt },
-    { text: "◉ Live chart (experimental)", action: () => go("live"), disabled: busy },
     ...(recent.length ? ["sep", { head: "Recent" },
       ...recent.map((t) => ({ text: `/${t.ipa}/ ${t.keyword}`, action: () => go(t.id), disabled: busy }))] : []),
   ]);
@@ -1235,7 +1135,7 @@ function renderMenus() {
   fillMenu($("menu-help"), [
     { text: "How to practise", action: () => showInfo("How to practise", HELP.practise) },
     { text: "What the scores mean", action: () => showInfo("What the scores mean", HELP.scores) },
-    { text: "The live chart", action: () => showInfo("The live chart", HELP.live) },
+    { text: "The live dots", action: () => showInfo("The live dots", HELP.live) },
     { text: "Keyboard", action: () => showInfo("Keyboard", HELP.keys) },
   ]);
 }
@@ -1251,13 +1151,13 @@ const HELP = {
     where they apply. Strictness (Options) widens or narrows the targets for everyone.</p>
     <p><b>Pairs</b> compare your own two vowels, e.g. “sheep” and “ship”: 1.0× = as far apart as native
     readers, 0 = merged.</p>`,
-  keys: `<p><kbd>Space</kbd> — record / stop (on a sound's page); live on / off (on the live chart)<br><kbd>Tab</kbd>, <kbd>Enter</kbd> — move
+  keys: `<p><kbd>Space</kbd> — record / stop (on a sound's page)<br><kbd>Tab</kbd>, <kbd>Enter</kbd> — move
     between and pick sounds on the chart<br>Browser <b>Back</b> — return to My sounds</p>`,
-  live: `<p>The <b>live chart</b> (Go menu) follows your voice: sing or hold a vowel and a red dot shows where it
-    sits — left/right is front/back (F2), up/down is close/open (F1). A bigger blue dot follows the red one calmly
-    (damped), so a sudden jump doesn't throw it. Click a sound to aim at it; the panel says
-    which way to move from the blue dot. Nothing is scored or saved.</p><p>It's measured in your browser the way the server measures
-    your words, so the dot means the same as a word's dot. Held vowels are a little more extreme than in speech.</p>`,
+  live: `<p>While you record, two dots show where your voice is right now: a small red one with a fading
+    trail, and a bigger purple one that follows it calmly, so a sudden jump doesn't throw it. Left/right is
+    front/back (F2), up/down is close/open (F1). They pass through every vowel of the sentence, not only the
+    scored ones; the scored words appear as dots when you stop.</p><p>They're measured in your browser the way the
+    server measures your words, so they mean the same as a word's dot — but they're a guide, not the score.</p>`,
 };
 
 function showInfo(title, html) {

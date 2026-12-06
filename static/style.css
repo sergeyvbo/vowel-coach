@@ -279,18 +279,9 @@ details.how p { margin: 4px 0 2px; }
 #chart .contrast-line.yellow, #chart .contrast-pt.yellow { stroke: #b48c00; } #chart text.contrast-label.yellow { fill: #b48c00; }
 #chart .contrast-line.red, #chart .contrast-pt.red { stroke: var(--red); } #chart text.contrast-label.red { fill: var(--red); }
 
-/* live chart (experimental) */
+/* the live dots while recording */
 #chart .live-dot { fill: #e0332f; stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
 #chart .live-dot.out { fill: #fff; stroke: #e0332f; }
-#chart .live-calm { fill: #2f6fe0; fill-opacity: .85; stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
-#chart .live-calm.out { fill: #fff; stroke: #2f6fe0; }
+#chart .live-calm { fill: #7a3fd0; fill-opacity: .85; stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+#chart .live-calm.out { fill: #fff; stroke: #7a3fd0; }
 #chart .live-trail { stroke: #e0332f; stroke-width: 3; stroke-linecap: round; }
-#chart .live-aim { stroke: #e0332f; stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .7; }
-#live h2 small { color: var(--muted); font-weight: 400; font-size: 11px; }
-#live-btn.recording { color: #c00; }
-.live-read .stat b { font-variant-numeric: tabular-nums; }
-.aim-move { margin: 4px 0 2px; min-height: 1.4em; font-size: 13px; }
-.aim-move.in { color: #1f7a44; font-weight: 700; }
-.drills { margin: 2px 0 6px; padding-left: 18px; }
-.drills li { margin: 3px 0; }
-.try-live { margin-top: 8px; }
