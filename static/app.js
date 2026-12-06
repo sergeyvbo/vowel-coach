@@ -11,8 +11,9 @@ const KEY = { player: "vowelCoach.playerId", speed: "vowelCoach.listenSpeed", re
 
 // history: player id -> vowel id -> results, newest first (index = how many attempts ago)
 // reading: analysis of the model reading (▶ Listen) of the current sentence, drawn as blue dots
-// selected: the sound being practised (the sound view); null = the overview ("My sounds")
-const state = { players: [], player: null, targets: [], selected: null, sentence: null, result: null, history: {},
+// selected: the sound being practised (the sound view) -- a vowel target, or a minimal pair (kind "pair",
+// from state.pairs); null = the overview ("My sounds")
+const state = { players: [], player: null, targets: [], pairs: [], selected: null, sentence: null, result: null, history: {},
   reading: null, strictness: null, contrasts: [], contrastFocus: null, vowelMap: null, analyzing: false,
   speed: 1 };
 
@@ -27,7 +28,20 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const colorOf = (score) => (score >= 67 ? "green" : score >= 33 ? "yellow" : "red"); // z 2 / 3 on the score curve
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const mapRow = (id) => state.vowelMap?.vowels.find((v) => v.id === id);
-const pairRows = (id) => state.contrasts.filter((c) => c.a && (c.a === id || c.b === id));
+const pairRows = (id) => state.contrasts.filter((c) => c.a && (c.a === id || c.b === id || c.pair === id));
+const isPair = (t) => t?.kind === "pair";
+const isPairResult = (r) => r.vowel.includes("-"); // minimal pairs are keyed "i-ih"
+const findSound = (id) => state.targets.find((t) => t.id === id) || state.pairs.find((p) => p.id === id);
+const soundLabel = (t) => (isPair(t) ? `/${t.ipa_a}/–/${t.ipa_b}/` : `/${t.ipa}/`);
+
+// a minimal pair as a "sound" of its own: its two vowels' symbols, examples and how-tos
+function pairSound(p) {
+  const ta = state.targets.find((t) => t.id === p.a), tb = state.targets.find((t) => t.id === p.b);
+  if (!ta || !tb) return null;
+  const ex = p.examples || [ta.example, tb.example];
+  return { ...p, kind: "pair", ipa_a: ta.ipa, ipa_b: tb.ipa, keyword: ex.join("–"), example: ex.join(" / "),
+    how: [[ta, ta.how], [tb, tb.how]] };
+}
 // the sounds a sound is commonly confused with (the Pairs in My sounds): kept in view next to it
 const partners = (id) => pairRows(id).map((c) => (c.a === id ? c.b : c.a));
 
@@ -75,10 +89,12 @@ function drawChart() {
   const x = (f2) => M.l + ((r.f2[1] - f2) / (r.f2[1] - r.f2[0])) * pw;
   const y = (f1) => M.t + ((f1 - r.f1[0]) / (r.f1[1] - r.f1[0])) * ph;
   state.scale = { x, y, r, pw, ph }; // for the live dot
-  const cur = state.selected;
-  const sel = cur && state.targets.find((t) => t.id === cur.id);
-  // sound view: that sound and the ones it's confused with stay in front, the rest fade
-  const focus = sel ? new Set([sel.id, ...partners(sel.id)]) : null;
+  const cur = state.selected, pair = isPair(cur) ? cur : null;
+  const sel = !pair && cur && state.targets.find((t) => t.id === cur.id);
+  // sound view: that sound and the ones it's confused with stay in front, the rest fade;
+  // a minimal pair: its two sounds, both with their ellipse
+  const focus = pair ? new Set([pair.a, pair.b]) : sel ? new Set([sel.id, ...partners(sel.id)]) : null;
+  const isTarget = (id) => (pair ? focus.has(id) : sel?.id === id);
   const faded = (id) => Boolean(focus && !focus.has(id));
 
   // grid + ticks
@@ -110,7 +126,7 @@ function drawChart() {
   // Contour of equal Mahalanobis distance (ellipse_z), tilted by the F1-F2 correlation:
   // (F1, F2) = mean + k * L * (cos a, sin a), L = Cholesky factor of the covariance.
   for (const t of state.targets) {
-    if (!focus?.has(t.id) || (WIDE.has(t.id) && t.id !== sel.id)) continue;
+    if (!focus?.has(t.id) || (WIDE.has(t.id) && !isTarget(t.id))) continue;
     const k = t.ellipse_z, rho = t.rho || 0, q = Math.sqrt(1 - rho * rho);
     const pts = [];
     for (let i = 0; i < 64; i++) {
@@ -118,7 +134,7 @@ function drawChart() {
       const f1 = t.f1 + k * t.sd_f1 * u, f2 = t.f2 + k * t.sd_f2 * (rho * u + q * v);
       pts.push(`${x(f2).toFixed(1)},${y(f1).toFixed(1)}`);
     }
-    el("polygon", { class: t.id === sel.id ? "target" : "ref", points: pts.join(" ") }, svg);
+    el("polygon", { class: isTarget(t.id) ? "target" : "ref", points: pts.join(" ") }, svg);
   }
 
   // native glide of a diphthong: 20% -> 80% movement, centred on the target
@@ -150,7 +166,7 @@ function drawChart() {
       el("circle", { class: "leader-dot" + fade, cx: px, cy: py, r: 2.5 }, svg);
     }
     placed.push(pos);
-    const g = el("g", { class: "vowel" + (sel?.id === t.id ? " selected" : "") + fade,
+    const g = el("g", { class: "vowel" + (isTarget(t.id) ? " selected" : "") + fade,
       tabindex: 0, role: "button", "aria-label": `${t.ipa} as in ${t.keyword}` }, svg);
     el("circle", { cx: pos[0], cy: pos[1], r: 18 }, g);
     el("text", { x: pos[0], y: pos[1] }, g).textContent = t.ipa;
@@ -185,6 +201,7 @@ function drawChart() {
   }
 
   drawContrastFocus(svg, x, y);
+  if (pair) drawPairLines(svg, x, y, pair);
 
   // user's points: oldest first so the latest attempt is drawn on top
   const hist = attempts();
@@ -197,7 +214,25 @@ function drawChart() {
       hoverDot(c, p, age);
     }
   }
-  if (sel) { el("g", { id: "live-layer", "clip-path": "url(#plot-area)" }, svg); drawLive(); }
+  if (sel || pair) { el("g", { id: "live-layer", "clip-path": "url(#plot-area)" }, svg); drawLive(); }
+}
+
+// minimal pairs: the natives' two vowels joined (dashed green), and each word pair of the latest attempt
+// and of the model reading joined, the line in its contrast colour (app/contrast.py take_check)
+function drawPairLines(svg, x, y, pair) {
+  const ta = state.targets.find((t) => t.id === pair.a), tb = state.targets.find((t) => t.id === pair.b);
+  el("line", { class: "contrast-line native", x1: x(ta.f2), y1: y(ta.f1), x2: x(tb.f2), y2: y(tb.f1) }, svg)
+    .appendChild(el("title")).textContent = "Native readers: the two vowels' targets";
+  for (const [r, cls] of [[state.reading, "model"], [attempts()[0], null]]) {
+    if (!r?.contrast) continue;
+    const at = Object.fromEntries(r.points.map((p) => [p.word_index, p]));
+    for (const wp of r.contrast.pairs) {
+      const p = at[wp.a], q = at[wp.b];
+      el("line", { class: `pair-line ${cls || wp.color}`, x1: x(p.f2), y1: y(p.f1), x2: x(q.f2), y2: y(q.f1),
+        "clip-path": "url(#plot-area)" }, svg)
+        .appendChild(el("title")).textContent = `${p.word} – ${q.word}: ${wp.ratio.toFixed(2)}× the natives' gap`;
+    }
+  }
 }
 
 // IPA-style vowel trapezoid, anchored on the current reference group's corner vowels:
@@ -308,7 +343,7 @@ function go(id) {
 function route() {
   if (rec || state.analyzing) return;
   const id = decodeURIComponent(location.hash.slice(1));
-  const t = state.targets.find((v) => v.id === id);
+  const t = findSound(id);
   if (t) openSound(t);
   else showOverview();
 }
@@ -346,14 +381,17 @@ async function openSound(t) {
 // everything that depends on the player, the targets, the map or the contrasts
 function renderAll() {
   const t = state.selected;
-  $("app-title").textContent = t ? `Vowel Coach — /${t.ipa}/ ${t.keyword}` : "Vowel Coach — My sounds";
-  $("chart-title").textContent = t ? `/${t.ipa}/ and its neighbours` : (state.player ? "your vowel map" : "the vowels of American English");
-  $("chart-status").textContent = t
-    ? "This sound and the ones it's confused with; the rest fade. ◆ = your average, ● = your words."
+  $("app-title").textContent = t ? `Vowel Coach — ${soundLabel(t)} ${t.keyword}` : "Vowel Coach — My sounds";
+  $("chart-title").textContent = !t ? (state.player ? "your vowel map" : "the vowels of American English")
+    : isPair(t) ? `minimal pair ${soundLabel(t)}` : `/${t.ipa}/ and its neighbours`;
+  $("chart-status").textContent = isPair(t)
+    ? "The pair's two sounds. Lines join each word pair: yours in its colour, the model's blue, the natives' targets dashed green."
+    : t ? "This sound and the ones it's confused with; the rest fade. ◆ = your average, ● = your words."
     : state.player ? "◆ = your average of each vowel, joined to the native target. Click a sound to practise it."
       : "Front vowels on the left, back on the right; close (high) at the top, open (low) at the bottom.";
   $("app-status").textContent = !state.player ? "Add a player to start (👤 menu at the top right)."
-    : t ? "Press Space or ● Record, read the sentence aloud, then press again to stop." : "Pick a sound, or press Practise next.";
+    : t ? `Press Space or ● Record, read the ${isPair(t) ? "words" : "sentence"} aloud, then press again to stop.`
+      : "Pick a sound, or press Practise next.";
   const level = state.strictness ? `${state.strictness[0].toUpperCase()}${state.strictness.slice(1)}` : "";
   $("chart-level").textContent = `General American${level ? ` · ${level}` : ""}`;
   $("app-level").textContent = state.player ? `👤 ${state.player.name}` : "no player";
@@ -407,6 +445,7 @@ function renderOverview() {
   };
   group("Vowels", state.targets.filter((t) => !DIPHTHONGS.includes(t.id)));
   group("Diphthongs", DIPHTHONGS.map((id) => state.targets.find((t) => t.id === id)).filter(Boolean));
+  pairTiles(box);
 
   $("pairs-box").hidden = !p;
   const measured = state.contrasts.filter((c) => c.ratio != null);
@@ -414,6 +453,29 @@ function renderOverview() {
   $("contrasts-sub").textContent = !measured.length ? "· practise more vowels to measure"
     : weak ? `· ${weak} of ${measured.length} too close` : `· all ${measured.length} measured apart`;
   renderContrastRows($("contrasts"), state.contrasts);
+}
+
+// minimal pairs: a tile each, showing how far apart the player keeps the two vowels (the Pairs meter)
+function pairTiles(box) {
+  const p = state.player;
+  const h = document.createElement("h4");
+  h.textContent = "Minimal pairs";
+  box.append(h);
+  for (const t of state.pairs) {
+    const c = state.contrasts.find((x) => x.pair === t.id), st = p?.stats[t.id];
+    const has = c?.ratio != null;
+    const b = document.createElement("button");
+    b.className = "tile pair-tile";
+    const status = !p ? "" : has ? `<span class="st ${c.color}">${c.ratio.toFixed(2)}×</span>`
+      : `<span class="st none">not measured</span>`;
+    b.innerHTML = `<span class="ipa">${esc(t.ipa_a)} · ${esc(t.ipa_b)}</span><span class="kw">${esc(t.keyword)}</span>${status}` +
+      `<span class="bar ${has ? c.color : "none"}"></span>`;
+    b.title = `Minimal pairs /${t.ipa_a}/–/${t.ipa_b}/: words that differ only in this vowel` +
+      (has ? ` · you keep them ${c.ratio.toFixed(2)}× as far apart as natives` : "") +
+      (st?.attempts ? ` · best ${st.best} (${plural(st.attempts, "attempt")})` : "");
+    b.addEventListener("click", () => go(t.id));
+    box.append(b);
+  }
 }
 
 $("go-next").addEventListener("click", () => {
@@ -425,6 +487,7 @@ $("go-next").addEventListener("click", () => {
 
 function renderSoundPanel() {
   const t = state.selected, p = state.player;
+  if (isPair(t)) return renderPairPanel();
   $("v-ipa").textContent = `/${t.ipa}/`;
   $("v-kw").textContent = t.keyword;
   $("v-ex").textContent = `as in “${t.example}”`;
@@ -456,11 +519,50 @@ function renderSoundPanel() {
   $("stats").innerHTML = stats.map(([label, big, cls, small, title]) =>
     `<div class="stat"${title ? ` title="${esc(title)}"` : ""}><small>${label}</small><b class="${cls}">${esc(big)}</b><small>${esc(small)}</small></div>`).join("");
 
+  $("say-hint").textContent = "Read the sentence aloud at a natural pace. Highlighted words are scored; dotted ones should be short and weak.";
   $("s-pairs-title").textContent = `Pairs with /${t.ipa}/`;
   renderContrastRows($("s-pairs"), rel, "Not commonly confused with another vowel here.");
+  renderBoard(t);
+  renderSentence();
+  updateBestButton();
+}
 
-  // leaderboard: every player's best for this sound
-  $("board-title").textContent = `Leaderboard /${t.ipa}/`;
+// a minimal pair's page: both sounds, how far apart you keep them, your best
+function renderPairPanel() {
+  const t = state.selected, p = state.player;
+  $("v-ipa").textContent = soundLabel(t);
+  $("v-kw").textContent = t.keyword;
+  $("v-ex").textContent = "minimal pairs: words that differ only in this vowel";
+  $("v-how").innerHTML = t.how.map(([v, how]) => `<b>/${esc(v.ipa)}/</b> ${esc(how || "")}`).join("<br>");
+  $("how").hidden = false;
+  const c = state.contrasts.find((x) => x.pair === t.id), st = p?.stats[t.id];
+  const centre = (id) => {
+    const row = mapRow(id), ipa = state.targets.find((v) => v.id === id).ipa;
+    return row?.score != null ? [`/${ipa}/ centre`, row.score, row.color, `your last ${plural(row.words, "word")}`]
+      : [`/${ipa}/ centre`, "—", "", p ? "not on your map yet" : "no player"];
+  };
+  const stats = [
+    c?.ratio != null ? ["Apart", `${c.ratio.toFixed(2)}×`, c.color, "of the natives' gap · all your words",
+      "How far apart your two vowels are, from your recent words of each (any sentence), as a share of how far apart native readers keep them. 1.0× = native-like, 0 = merged."]
+      : ["Apart", "—", "", p ? "after a few words of each" : "no player"],
+    st?.attempts ? ["Your best", st.best, colorOf(st.best), plural(st.attempts, "attempt")]
+      : ["Your best", "—", "", "no attempts yet"],
+    centre(t.a), centre(t.b),
+  ];
+  $("stats").innerHTML = stats.map(([label, big, cls, small, title]) =>
+    `<div class="stat"${title ? ` title="${esc(title)}"` : ""}><small>${label}</small><b class="${cls}">${esc(big)}</b><small>${esc(small)}</small></div>`).join("");
+  $("say-hint").textContent = `Read the pairs aloud, one after the other, clearly but naturally. Plain words have /${t.ipa_a}/, underlined ones /${t.ipa_b}/.`;
+  $("s-pairs-title").textContent = "This pair";
+  renderContrastRows($("s-pairs"), c ? [c] : [], "Add a player to measure it.");
+  renderBoard(t);
+  renderSentence();
+  updateBestButton();
+}
+
+// leaderboard: every player's best for this sound (or pair)
+function renderBoard(t) {
+  const p = state.player;
+  $("board-title").textContent = `Leaderboard ${soundLabel(t)}`;
   const board = $("board");
   board.replaceChildren();
   const ranked = [...state.players].sort((a, b) => (b.stats[t.id]?.best || 0) - (a.stats[t.id]?.best || 0));
@@ -476,9 +578,6 @@ function renderSoundPanel() {
     board.append(li);
   }
   if (!ranked.length) board.innerHTML = `<li class="hint">No players yet.</li>`;
-
-  renderSentence();
-  updateBestButton();
 }
 
 // the sentences seen for this sound, so ◂ can go back; ▸ steps forward, then asks for a new one
@@ -534,6 +633,11 @@ function renderSentence() {
       node = document.createElement("mark");
       node.textContent = w.text;
       if (byIdx.has(i)) node.className = byIdx.get(i);
+      if (state.sentence.pair) { // minimal pairs: which of the two vowels
+        const v = state.targets.find((x) => x.id === w.vowel);
+        node.classList.add(w.vowel === state.sentence.pair[0] ? "va" : "vb");
+        if (v) node.title = `/${v.ipa}/ as in “${v.example}”`;
+      }
       hoverWord(node, w.text);
     }
     if (w.reduced) {
@@ -554,14 +658,15 @@ function renderResult() {
   $("best").textContent = r.new_best
     ? `New personal best for ${state.player.name}! Recording saved (▶ My best).`
     : r.new_sentence_best
-      ? `Your best take of this sentence so far — saved (▶ My best). Best for /${state.selected.ipa}/: ${r.best}`
+      ? `Your best take of this sentence so far — saved (▶ My best). Best for ${soundLabel(state.selected)}: ${r.best}`
       : `${state.player.name}'s best: ${r.best} · ${plural(r.attempts, "attempt")}`;
   $("best").classList.toggle("new-best", r.new_best || r.new_sentence_best);
   renderChecks(r);
   const list = $("words");
   list.replaceChildren();
   const rows = [
-    ...r.points.map((p) => ({ i: p.word_index, word: p.word, cls: p.color, text: `${p.score}/100 — ${p.hint}` })),
+    ...r.points.map((p) => ({ i: p.word_index, word: p.word, cls: p.color,
+      text: `${p.score}/100 — ${isPairResult(r) ? `/${state.targets.find((v) => v.id === p.vowel)?.ipa}/: ` : ""}${p.hint}` })),
     ...r.missing.map((m) => ({ i: m.word_index, word: m.word, cls: "missing", text: "Couldn't measure — say it clearly and try again." })),
   ].sort((a, b) => a.i - b.i);
   for (const row of rows) {
@@ -578,7 +683,12 @@ function renderResult() {
 // score breakdown: vowel position, then the extra checks that apply to this vowel
 function renderChecks(r) {
   const rows = [{ label: "Position", score: r.position_score, color: colorOf(r.position_score),
-                  text: "Where the vowel sits on the chart." }];
+                  text: isPairResult(r) ? "Where each word's vowel sits, against its own target."
+                    : "Where the vowel sits on the chart." }];
+  if (isPairResult(r)) rows.push(r.contrast
+    ? { label: "Contrast", ...r.contrast, value: `${r.contrast.score} · ${r.contrast.ratio.toFixed(2)}×`,
+        text: `${r.contrast.hint} (${r.contrast.ratio.toFixed(2)}× the natives' gap; half the score.)` }
+    : { label: "Contrast", score: null, color: "missing", text: "Couldn't measure both vowels — say each word clearly." });
   if (r.glide) rows.push({ label: "Glide", ...r.glide,
     text: r.glide.scored ? r.glide.hint : `${r.glide.hint} (Shown only: not scored for kids, too hard to measure.)` });
   if (r.rhotic) rows.push({ label: "R-colour", ...r.rhotic, text: r.rhotic.hint });
@@ -653,7 +763,8 @@ async function showReading() {
     if (state.sentence?.id !== sid || voice() !== v) return; // moved on meanwhile
     state.reading = { ...body, voice: v };
     $("reading").innerHTML = `<span class="dot model"></span>Model reading: <b>${body.score}</b>/100 ` +
-      `<small>(blue dots; position, glide and r-colour — no length check)</small>`;
+      `<small>(${isPairResult(body) ? "blue dots and dashed lines; position and contrast"
+        : "blue dots; position, glide and r-colour — no length check"})</small>`;
     drawChart();
   } catch (e) {
     $("reading").textContent = `Model reading: couldn't analyse (${e.message})`;
@@ -735,7 +846,7 @@ async function startRecording() {
   mute.gain.value = 0;
   src.connect(node).connect(mute).connect(ctx.destination);
   rec = { stream, ctx, chunks, timer: setTimeout(stopRecording, MAX_RECORD_SEC * 1000) };
-  startLiveDots(stream);
+  startLiveDots(src);
   updateRec();
   $("status").textContent = "Recording… read the sentence, then press Stop (or Space).";
 }
@@ -972,6 +1083,11 @@ function renderContrastRows(ul, rows, empty = "") {
       `<span class="native-mark" title="native readers"></span></span>` +
       `<span class="val ${has ? c.color : ""}">${val}</span>`;
     if (!has) li.classList.add("pending");
+    if (c.pair && state.pairs.some((p) => p.id === c.pair) && state.selected?.id !== c.pair) {
+      li.classList.add("go");
+      li.title += " — click to practise this pair";
+      li.addEventListener("click", () => { state.contrastFocus = null; go(c.pair); });
+    }
     li.addEventListener("mouseenter", () => { state.contrastFocus = c; drawChart(); });
     li.addEventListener("mouseleave", () => { state.contrastFocus = null; drawChart(); });
     ul.appendChild(li);
@@ -1003,11 +1119,11 @@ const CALM_OMEGA = 9; // the calm dot: a critically damped spring, settles in ~0
 const live_ = { stop: null, trail: [], last: null, calm: null };
 
 // follow the recording's stream; the dots are only a guide, so a failure here never stops the recording
-async function startLiveDots(stream) {
+async function startLiveDots(source) {
   try {
     const t0 = state.targets[0];
-    const stop = await startLive({ ceiling: t0.max_formant || 5250, limits: t0.limits, onFrame: liveFrame, stream });
-    if (rec?.stream === stream) live_.stop = stop; else stop(); // already stopped recording
+    const stop = await startLive({ ceiling: t0.max_formant || 5250, limits: t0.limits, onFrame: liveFrame, source });
+    if (rec?.ctx === source.context) live_.stop = stop; else stop(); // already stopped recording
   } catch (err) {
     console.warn("live dots:", err);
   }
@@ -1112,12 +1228,12 @@ function renderMenus() {
   const busy = Boolean(rec) || state.analyzing;
   const w = state.player && state.vowelMap?.weakest, wt = w && state.targets.find((t) => t.id === w.id);
   const recent = JSON.parse(localStorage.getItem(KEY.recent) || "[]")
-    .map((id) => state.targets.find((t) => t.id === id)).filter(Boolean);
+    .map(findSound).filter(Boolean);
   fillMenu($("menu-go"), [
     { text: "My sounds", action: () => go(null), disabled: busy },
     { text: wt ? `Practise next (/${wt.ipa}/)` : "Practise next", action: () => go(wt?.id), disabled: busy || !wt },
     ...(recent.length ? ["sep", { head: "Recent" },
-      ...recent.map((t) => ({ text: `/${t.ipa}/ ${t.keyword}`, action: () => go(t.id), disabled: busy }))] : []),
+      ...recent.map((t) => ({ text: `${soundLabel(t)} ${t.keyword}`, action: () => go(t.id), disabled: busy }))] : []),
   ]);
   fillMenu($("menu-view"), [
     { text: "Clear earlier attempts", action: clearAttempts, disabled: !state.selected,
@@ -1145,7 +1261,11 @@ const HELP = {
     target. <b>Practise next</b> picks the sound that's furthest off (or one not on your map yet).</p>
     <p>On a sound's page: read <b>How to make it</b>, press <b>▶ Listen</b> for a model reading, then
     <b>● Record</b>, read the sentence aloud at a natural pace and press <b>■ Stop</b>. Your words appear as dots
-    on the chart; the green ellipse is where native speakers say it.</p>`,
+    on the chart; the green ellipse is where native speakers say it.</p>
+    <p><b>Minimal pairs</b> (the last row of tiles, or click a pair under Pairs &amp; voicing) are lists of words
+    that differ only in the vowel: “sheep, ship. seat, sit.” Each word is scored against its own vowel, and half the
+    score is how far apart you keep the two vowels, compared with native readers. On the chart a line joins each
+    word pair: the longer it runs along the green dashed one, the clearer the difference.</p>`,
   scores: `<p>Each scored word gets 0–100 from how far it sits from the native target (green = inside the
     ellipse). A sentence's score adds the glide (diphthongs), r-colour (/ɝ/), vowel length and weak syllables
     where they apply. Strictness (Options) widens or narrows the targets for everyone.</p>
@@ -1223,7 +1343,8 @@ async function loadSettings() {
 
 async function loadTargets() {
   state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
-  if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id) || null;
+  state.pairs = (await (await fetch("/api/pairs")).json()).map(pairSound).filter(Boolean);
+  if (state.selected) state.selected = findSound(state.selected.id) || null;
   state.result = null;
   $("result").hidden = true;
   clearReading();
@@ -1236,7 +1357,8 @@ async function syncStrictness(level) {
   state.players = await (await fetch("/api/players")).json();
   state.player = state.players.find((p) => p.id === state.player?.id) || state.player;
   state.targets = await (await fetch(`/api/vowels?voice=${voice()}`)).json();
-  if (state.selected) state.selected = state.targets.find((t) => t.id === state.selected.id);
+  state.pairs = state.pairs.map((p) => pairSound(p)).filter(Boolean); // new targets' symbols, same pairs
+  if (state.selected) state.selected = findSound(state.selected.id);
 }
 
 async function changeStrictness(level) {

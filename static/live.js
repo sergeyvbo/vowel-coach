@@ -150,13 +150,14 @@ const SMOOTH = 5; // median of the last frames (~80 ms at 60 fps)
 
 // Calls onFrame({ f1, f2, f0, db, state }) about 60 times a second; state is "ok", "quiet", "unvoiced"
 // or "lost" (voiced, but no plausible F1/F2). f1/f2 are smoothed (median of recent good frames, in log Hz).
-// Listens to `stream` if given (left running on stop: its owner ends it), else opens the mic itself.
-export async function startLive({ ceiling, limits, onFrame, stream: given = null }) {
-  const stream = given || await navigator.mediaDevices.getUserMedia({
+// Listens to `source` (an audio node, e.g. the recording's mic input) if given -- in its own audio graph:
+// a second AudioContext on the same stream can starve the first -- else opens the mic itself.
+export async function startLive({ ceiling, limits, onFrame, source = null }) {
+  const stream = source ? null : await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
   });
-  const ctx = new AudioContext();
-  const src = ctx.createMediaStreamSource(stream);
+  const ctx = source ? source.context : new AudioContext();
+  const src = source || ctx.createMediaStreamSource(stream);
   const an = ctx.createAnalyser();
   an.fftSize = 4096; // ~85 ms at 48 kHz: room for the 50 ms window
   src.connect(an);
@@ -189,7 +190,10 @@ export async function startLive({ ceiling, limits, onFrame, stream: given = null
   return () => {
     stopped = true;
     cancelAnimationFrame(raf);
-    if (!given) stream.getTracks().forEach((t) => t.stop());
-    ctx.close();
+    try { src.disconnect(an); } catch { /* the graph is already gone */ }
+    if (!source) {
+      stream.getTracks().forEach((t) => t.stop());
+      ctx.close();
+    }
   };
 }

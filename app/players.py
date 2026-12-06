@@ -161,11 +161,12 @@ def delete_player(player_id: str) -> None:
 def record_score(player_id: str, vowel: str, score: int, lengths: list[float] | None = None,
                  sentence_id: str | None = None, wav: bytes | None = None,
                  strictness: str | None = None,
-                 formants: list[tuple[float, float]] | None = None,
+                 formants: dict[str, list[tuple[float, float]]] | list[tuple[float, float]] | None = None,
                  voicing: list[dict] | None = None) -> tuple[VowelStats, bool, bool]:
     """Count the attempt on the board of `strictness` (default: the current setting) and remember its
     word lengths. If it beats the player's best score on this sentence, its recording replaces the
-    previous best one. Returns (vowel stats, new vowel best, new sentence best)."""
+    previous best one. `vowel` may be a minimal pair ("i-ih"): its score is kept like a vowel's;
+    `formants` (the words' [F1, F2]) is then a dict by vowel. Returns (stats, new best, new sentence best)."""
     level = strictness or settings.strictness()
     with _lock:
         players = _load()
@@ -182,10 +183,12 @@ def record_score(player_id: str, vowel: str, score: int, lengths: list[float] | 
             hist = player.lengths.setdefault(vowel, [])
             hist.extend(round(x, 4) for x in lengths)
             del hist[:-LENGTH_HISTORY]
-        if formants:  # the words' measured vowel positions, whatever the score (not per strictness)
-            fh = player.formants.setdefault(vowel, [])
-            fh.extend([round(f1), round(f2)] for f1, f2 in formants)
-            del fh[:-FORMANT_HISTORY]
+        # the words' measured vowel positions, whatever the score (not per strictness)
+        for v, xs in (formants if isinstance(formants, dict) else {vowel: formants or []}).items():
+            if xs:
+                fh = player.formants.setdefault(v, [])
+                fh.extend([round(f1), round(f2)] for f1, f2 in xs)
+                del fh[:-FORMANT_HISTORY]
         if voicing:  # words before a voiced / voiceless consonant (app/voicing.py), any strictness
             player.voicing.extend([vowel, i["coda"], round(i["log_len"], 4)] for i in voicing)
             del player.voicing[:-VOICING_HISTORY]

@@ -50,6 +50,33 @@ class PlayerContrasts(unittest.TestCase):
             self.assertLess(th["green"], th["median"], key)
 
 
+class TakeCheck(unittest.TestCase):
+    def setUp(self):
+        self.i, self.ih = get_target("i", "man"), get_target("ih", "man")
+
+    def points(self, fa, fb):
+        out = []
+        for k in range(3):
+            out.append({"word_index": 2 * k, "f1": fa[0], "f2": fa[1]})
+            out.append({"word_index": 2 * k + 1, "f1": fb[0], "f2": fb[1]})
+        return out
+
+    def test_native_like_scores_high_and_merged_zero(self):
+        wp = [(0, 1), (2, 3), (4, 5)]
+        good = contrast.take_check(self.points((self.i.f1, self.i.f2), (self.ih.f1, self.ih.f2)), wp, "i", "ih", self.i, self.ih)
+        self.assertEqual((good["color"], good["score"]), ("green", 100))
+        self.assertEqual([p["color"] for p in good["pairs"]], ["green"] * 3)
+        same = (self.ih.f1, self.ih.f2)
+        merged = contrast.take_check(self.points(same, same), wp, "i", "ih", self.i, self.ih)
+        self.assertEqual((merged["color"], merged["score"]), ("red", 0))
+        self.assertIsNone(contrast.take_check(self.points(same, same)[:1], wp, "i", "ih", self.i, self.ih))
+
+    def test_score_scale_follows_the_thresholds(self):
+        th = contrast.THRESHOLDS["i-ih"]
+        self.assertEqual([contrast.score_of_ratio(r, "i-ih") for r in (-1, 0, th["yellow"], th["green"], th["median"], 2)],
+                         [0, 0, 33, 67, 100, 100])
+
+
 class History(PlayerStore):
     def test_formants_are_kept_and_capped(self):
         pid = players.create_player("Max", "male", "adult").id
@@ -58,6 +85,14 @@ class History(PlayerStore):
         fh = players.get_player(pid).formants["ae"]
         self.assertEqual(len(fh), players.FORMANT_HISTORY)
         self.assertEqual(fh[-3], [700, 1701])
+
+    def test_a_pair_keeps_its_score_and_each_vowels_formants(self):
+        pid = players.create_player("Ann", "female", "adult").id
+        st, *_ = players.record_score(pid, "i-ih", 70, formants={"i": [(300, 2300)], "ih": [(420, 2000), (430, 1990)]})
+        p = players.get_player(pid)
+        self.assertEqual((st.best, p.board().stats["i-ih"].attempts), (70, 1))
+        self.assertEqual((len(p.formants["i"]), len(p.formants["ih"])), (1, 2))
+        self.assertNotIn("i-ih", p.formants)
 
 
 if __name__ == "__main__":

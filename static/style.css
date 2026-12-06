@@ -285,3 +285,12 @@ details.how p { margin: 4px 0 2px; }
 #chart .live-calm { fill: #7a3fd0; fill-opacity: .85; stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
 #chart .live-calm.out { fill: #fff; stroke: #7a3fd0; }
 #chart .live-trail { stroke: #e0332f; stroke-width: 3; stroke-linecap: round; }
+
+/* minimal pairs */
+.pair-tile .ipa { font-size: 16px; }
+.contrasts li.go { cursor: pointer; }
+.contrasts li.go .pair { text-decoration: underline dotted; }
+#sentence mark.vb { box-shadow: inset 0 -2px 0 #7f9db9; }
+#chart .pair-line { stroke-width: 2; opacity: .8; }
+#chart .pair-line.green { stroke: #000; } #chart .pair-line.yellow { stroke: #b48c00; } #chart .pair-line.red { stroke: var(--red); }
+#chart .pair-line.model { stroke: var(--model); stroke-dasharray: 4 3; opacity: .55; stroke-width: 1.5; }

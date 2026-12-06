@@ -4,6 +4,9 @@ Authoring format: wrap the letters that spell the target vowel in square bracket
 e.g. "P[a]t's bl[a]ck c[a]t". Every word containing brackets becomes a scored target,
 and the bracketed letters tell the aligner where the vowel sits inside the word.
 
+Minimal pairs (PAIR_SENTENCES): lists of word pairs that differ only in the vowel, "Sh[ee]p, sh{i}p."
+-- [ ] marks the pair's first vowel, { } its second; the k-th [ ] word is paired with the k-th { } word.
+
 Tips: avoid the target vowel before nasals/r/l where GA shifts it (e.g. TRAP before
 n/m is raised), keep the vowel in stressed syllables, and put GOOSE /u/ after lips or
 h/k/g -- after t/d/s/n/l/r/ch it is fronted even in native speech ("new", "soup").
@@ -110,6 +113,33 @@ SENTENCES: dict[str, list[str]] = {
            "Fl[oy]d's t[oy] has c[oi]led f[oi]l."],
 }
 
+# minimal pairs, keyed "<vowel a>-<vowel b>" as app/contrast.py PAIRS: read as a list, each pair in turn
+PAIR_SENTENCES: dict[str, list[str]] = {
+    "i-ih":  ["Sh[ee]p, sh{i}p. S[ea]t, s{i}t. B[ea]t, b{i}t.",
+              "H[ea]t, h{i}t. F[ee]t, f{i}t. P[ea]k, p{i}ck.",
+              "Ch[ee]k, ch{i}ck. D[ee]p, d{i}p. B[ea]d, b{i}d.",
+              "S[ee]k, s{i}ck. L[ea]p, l{i}p. Ch[ea]p, ch{i}p."],
+    "ih-eh": ["B[i]t, b{e}t. P[i]ck, p{e}ck. S[i]t, s{e}t.",
+              "B[i]d, b{e}d. P[i]t, p{e}t. D[i]d, d{ea}d.",
+              "Ch[i]ck, ch{e}ck. W[i]t, w{e}t. B[i]g, b{e}g.",
+              "L[i]d, l{e}d. P[i]g, p{e}g. H[i]d, h{ea}d."],
+    "eh-ae": ["B[e]d, b{a}d. P[e]t, p{a}t. S[e]t, s{a}t.",
+              "P[e]ck, p{a}ck. B[e]g, b{a}g. S[ai]d, s{a}d.",
+              "H[ea]d, h{a}d. B[e]t, b{a}t. D[ea]d, d{a}d.",
+              "M[e]t, m{a}t. L[e]d, l{a}d. N[e]ck, kn{a}ck."],
+    "ae-aa": ["C[a]t, c{o}t. S[a]ck, s{o}ck. H[a]t, h{o}t.",
+              "Bl[a]ck, bl{o}ck. C[a]p, c{o}p. T[a]p, t{o}p.",
+              "P[a]t, p{o}t. R[a]ck, r{o}ck. L[a]ck, l{o}ck.",
+              "M[a]p, m{o}p. Kn[a]ck, kn{o}ck. [A]dd, {o}dd."],
+    "aa-ah": ["C[o]t, c{u}t. L[o]ck, l{u}ck. H[o]t, h{u}t.",
+              "C[o]p, c{u}p. D[o]ck, d{u}ck. Sh[o]t, sh{u}t.",
+              "R[o]b, r{u}b. P[o]p, p{u}p. N[o]t, n{u}t.",
+              "B[o]x, b{u}cks. St[o]ck, st{u}ck. C[o]b, c{u}b."],
+    "uw-uh": ["P[oo]l, p{u}ll. F[oo]l, f{u}ll. Wh[o]'d, h{oo}d.",
+              "C[oo]ed, c{ou}ld. W[oo]ed, w{oo}d. Sh[oe]d, sh{ou}ld.",
+              "L[u]ke, l{oo}k. S[ui]t, s{oo}t. K[oo]k, c{oo}k."],
+}
+
 _ALLOWED = re.compile(r"[A-Za-z']")
 _VOWEL_GROUPS = re.compile(r"[AEIOUY]+")
 _VOICELESS = set("PTKFSCX")  # spelling-level guess; enough for this sentence bank
@@ -120,6 +150,7 @@ class Word:
     display: str              # as shown to the user, punctuation kept
     letters: str              # cleaned: letters/apostrophes only, upper-case
     vowel_span: tuple[int, int] | None  # [start, end) into `letters`, None if not a target
+    vowel: str | None = None  # the target vowel of this word (a minimal-pair list has two)
 
     @property
     def syllables(self) -> int:
@@ -161,14 +192,30 @@ class Sentence:
     # other target words (open syllable, nasal, l...) are absent -- app/voicing.py
     codas: dict[int, str] = field(default_factory=dict)
 
+    @property
+    def pair(self) -> tuple[str, str] | None:
+        """A minimal-pair list: its two vowels ("i", "ih"); None for a one-vowel sentence."""
+        a, _, b = self.vowel.partition("-")
+        return (a, b) if b else None
+
+    @property
+    def word_pairs(self) -> list[tuple[int, int]]:
+        """A minimal-pair list's word pairs, as word indices: the k-th word of each vowel."""
+        if not self.pair:
+            return []
+        a = [i for i, w in enumerate(self.words) if w.vowel == self.pair[0]]
+        b = [i for i, w in enumerate(self.words) if w.vowel == self.pair[1]]
+        return list(zip(a, b))
+
     def to_dict(self) -> dict:
         red = {wi for wi, _ in self.reduced}
         return {
             "id": self.id,
             "vowel": self.vowel,
             "text": self.text,
+            "pair": list(self.pair) if self.pair else None,
             "words": [{"text": w.display, "target": w.vowel_span is not None, "reduced": i in red,
-                       "coda": self.codas.get(i)}
+                       "coda": self.codas.get(i), "vowel": w.vowel}
                       for i, w in enumerate(self.words)],
         }
 
@@ -178,13 +225,15 @@ class Sentence:
 
 
 def parse(sentence_id: str, vowel: str, marked: str) -> Sentence:
+    """`vowel`: a vowel id, or "<a>-<b>" for a minimal-pair list ([ ] marks a, { } marks b)."""
+    first, _, second = vowel.partition("-")
     words = []
     for raw in marked.split():
-        display, letters, span_start, span_end, inside = [], [], None, None, False
+        display, letters, span_start, span_end, inside, wv = [], [], None, None, False, None
         for ch in raw:
-            if ch == "[":
-                inside, span_start = True, len(letters)
-            elif ch == "]":
+            if ch in "[{":
+                inside, span_start, wv = True, len(letters), first if ch == "[" else second
+            elif ch in "]}":
                 inside, span_end = False, len(letters)
             else:
                 display.append(ch)
@@ -193,15 +242,18 @@ def parse(sentence_id: str, vowel: str, marked: str) -> Sentence:
         if inside:
             raise ValueError(f"Unclosed bracket in {sentence_id}: {raw}")
         span = (span_start, span_end) if span_start is not None else None
+        if wv == "":
+            raise ValueError(f"{{ }} outside a minimal-pair list in {sentence_id}: {raw}")
         if letters:
-            words.append(Word("".join(display), "".join(letters), span))
+            words.append(Word("".join(display), "".join(letters), span, wv))
     text = " ".join(w.display for w in words)
     return Sentence(sentence_id, vowel, text, words)
 
 
 _BANK: dict[str, Sentence] = {
     f"{v}-{i}": parse(f"{v}-{i}", v, s)
-    for v, items in SENTENCES.items()
+    for bank in (SENTENCES, PAIR_SENTENCES)
+    for v, items in bank.items()
     for i, s in enumerate(items, start=1)
 }
 # generated from the CMU Pronouncing Dictionary: scripts/calibrate_sentences.py mark-reduced

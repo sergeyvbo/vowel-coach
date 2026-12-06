@@ -13,7 +13,7 @@ import parselmouth
 
 from . import aligner, audio, contrast, formants, players, reduction, scoring, settings, voicing, vowelmap
 from .sentences import get_sentence, pick_sentence
-from .vowels import MAX_FORMANT_HZ, PLAUSIBLE_HZ, get_target, get_targets, plausible
+from .vowels import MAX_FORMANT_HZ, PLAUSIBLE_HZ, get_targets, plausible
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -26,6 +26,17 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Vowel Coach", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def revalidate_app_files(request, call_next):
+    """The page, scripts and styles: browsers must check for a newer version before using a cached copy
+    (otherwise, after an update, a cached live.js can run against a new app.js)."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith((".html", ".js", ".css")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 # ---------- reference data ----------
@@ -43,6 +54,12 @@ def vowels(voice: str = "man"):
                 for t in targets]
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.get("/api/pairs")
+def pairs():
+    """The minimal pairs to practise (app/contrast.py PAIRS with word lists in app/sentences.py)."""
+    return contrast.pair_list()
 
 
 @app.get("/api/sentence")
@@ -120,11 +137,15 @@ def delete_player(player_id: str):
 
 # ---------- analysis ----------
 
+PAIR_WEIGHT = 0.5  # minimal pairs: share of the score from the contrast (the rest: the words' positions)
+
+
 def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] | None) -> dict:
     """Score one reading of `sent`. length_history = the reader's earlier vowel lengths (None: no
-    length check). Raises ValueError if the sentence can't be aligned."""
+    length check). A minimal-pair list (sent.pair) scores each word against its own vowel, adds the
+    contrast between its two vowels and has no length check. Raises ValueError if it can't be aligned."""
     level = settings.strictness()  # read once: a switch mid-analysis must not mix two levels
-    target = get_target(sent.vowel, voice, level)
+    targets = {t.id: t for t in get_targets(voice, level)}
     alignment = aligner.align(audio.to_16k(sound), sent, sent.reduced)
     segments = alignment.segments
 
@@ -138,6 +159,7 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
 
     points, missing, lengths, coda_words = [], [], [], []
     for seg, dur, (n0, n1) in zip(segments, durs, nuclei):
+        target = targets[sent.words[seg.word_index].vowel]
         # glide ends: the aligner's interval trimmed to the loud nucleus -- trimmed only, since growing it
         # reaches into loud neighbours (/r/ of "gray"): on 360 TTS takes of /eɪ oʊ/ wrong-way arrows
         # 9.7% -> 8.4% and glide score 83 -> 85 (growing: 17%, 77)
@@ -160,7 +182,7 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
         if extra and extra["color"] != "green":
             hint = extra["hint"] if hint == "On target." else f"{hint} {extra['hint']}"
         p = {
-            "word": seg.word, "word_index": seg.word_index,
+            "word": seg.word, "word_index": seg.word_index, "vowel": target.id,
             "f1": round(m.f1), "f2": round(m.f2),
             "start": round(seg.start, 3), "end": round(seg.end, 3),
             "z": round(z, 2), "color": scoring.color(z), "position_score": pos_score,
@@ -173,18 +195,18 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
             p["glide" if target.glide else "rhotic"] = extra
         points.append(p)
         # phrase-final words are lengthened by everyone; leave them out of the length check
-        if seg.word_index != last_word and rate > 0.02:
+        if seg.word_index != last_word and rate > 0.02 and not sent.pair:
             lengths.append(scoring.word_log_length(dur, rate,
                                                    sent.words[seg.word_index].voiceless_after))
             coda = sent.codas.get(seg.word_index)
             if coda and dur > 0:  # app/voicing.py: before a voiced vs a voiceless consonant
-                coda_words.append({"word": seg.word, "vowel": sent.vowel, "coda": coda,
+                coda_words.append({"word": seg.word, "vowel": target.id, "coda": coda,
                                    "log_len": math.log(dur / rate)})
 
     quality = sum(p["score"] for p in points) / len(segments) if segments else 0
     length = None
     if lengths and length_history is not None:
-        targets = {t.id: t for t in get_targets(voice, level)}
+        target = targets[sent.vowel]
         base = scoring.length_baseline(length_history, targets, sent.vowel)
         if base:
             length = {**scoring.length_check(lengths, base[0], target), "baseline_vowels": base[1]}
@@ -192,6 +214,11 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
             length = {"pending": True, "hint": "Length check unlocks after you practise one more vowel."}
     total = round((1 - scoring.LENGTH_WEIGHT) * quality + scoring.LENGTH_WEIGHT * length["score"]
                   if length and "score" in length else quality)
+    pair = None
+    if sent.pair:  # minimal pairs: half the words' positions, half how far apart the two vowels are
+        a, b = sent.pair
+        pair = contrast.take_check(points, sent.word_pairs, a, b, targets[a], targets[b])
+        total = round((1 - PAIR_WEIGHT) * quality + PAIR_WEIGHT * (pair["score"] if pair else 0))
 
     red = reduction.check(sound, alignment, sent, voice)
     if red and red["scored"]:
@@ -205,10 +232,10 @@ def score_take(sound, sent, voice: str, length_history: dict[str, list[float]] |
             summary[key] = {"score": sc, "color": scoring.color_of_score(sc),
                             "scored": checks[0].get("scored", True),
                             "hint": min(checks, key=lambda c: c["score"])["hint"]}
-    return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total, "strictness": level,
+    return {"sentence_id": sent.id, "vowel": sent.vowel, "score": total, "strictness": level, "contrast": pair,
             "position_score": round(sum(p["position_score"] for p in points) / len(segments)) if segments else 0,
             "length": length, **summary, "reduction": red, "voicing": voicing.sentence_check(coda_words),
-            "points": points, "missing": missing, "target": target.to_dict(), "lengths": lengths,
+            "points": points, "missing": missing, "lengths": lengths,
             "coda_words": coda_words}
 
 
@@ -237,7 +264,8 @@ async def analyze(audio_file: UploadFile = File(..., alias="audio"),
         raise HTTPException(422, str(e))
     stats, new_best, new_sentence_best = players.record_score(
         player.id, sent.vowel, r["score"], r.pop("lengths"), sent.id, wav, r["strictness"],
-        [(p["f1"], p["f2"]) for p in r["points"]], r.pop("coda_words"))
+        {v: [(p["f1"], p["f2"]) for p in r["points"] if p["vowel"] == v] for v in {p["vowel"] for p in r["points"]}},
+        r.pop("coda_words"))
     return {**r, "player_id": player.id, "best": stats.best, "attempts": stats.attempts,
             "new_best": new_best, "new_sentence_best": new_sentence_best,
             "sentence_best": players.get_player(player.id).board(r["strictness"]).sentence_best.get(sent.id)}

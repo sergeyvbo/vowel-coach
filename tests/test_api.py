@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from starlette.datastructures import UploadFile
 
 from app import main
-from app.sentences import SENTENCES
+from app.sentences import PAIR_SENTENCES, SENTENCES
 
 from . import synth
 from .test_players import PlayerStore
@@ -39,6 +39,13 @@ class Reference(unittest.TestCase):
         self.assertEqual(vs[0]["limits"]["f1"], [220.0, 1250.0])
         self.assertEqual(vs[0]["max_formant"], 5750.0)  # the live chart tracks with the server's ceiling
         self.assertEqual(status(main.vowels, "robot"), 400)
+
+    def test_pairs(self):
+        ps = main.pairs()
+        self.assertEqual(ps[0], {"id": "i-ih", "a": "i", "b": "ih", "examples": ("sheep", "ship")})
+        s = main.sentence("i-ih")
+        self.assertEqual(s["pair"], ["i", "ih"])
+        self.assertEqual({w["vowel"] for w in s["words"] if w["target"]}, {"i", "ih"})
 
     def test_sentence(self):
         s = main.sentence("ae", "ae-1")
@@ -106,7 +113,8 @@ class Players(PlayerStore):
 class Assets(unittest.TestCase):
     def test_every_sentence_has_both_readings(self):
         readings = json.loads((STATIC / "audio" / "readings.json").read_text(encoding="utf-8"))
-        ids = {f"{v}-{i}" for v, items in SENTENCES.items() for i in range(1, len(items) + 1)}
+        ids = {f"{v}-{i}" for bank in (SENTENCES, PAIR_SENTENCES) for v, items in bank.items()
+               for i in range(1, len(items) + 1)}
         for group in ("man", "woman"):
             self.assertEqual(set(readings[group]), ids, group)
             for sid in ids:

@@ -39,21 +39,29 @@ OUT = ROOT / "static" / "audio"
 
 
 def _marked() -> dict[str, str]:
-    """Sentence id -> sentence with [ ] marks. Parsed from app/sentences.py without importing the
+    """Sentence id -> sentence with [ ] (and, in a minimal-pair list, { }) marks: the one-vowel
+    sentences, then the minimal-pair lists. Parsed from app/sentences.py without importing the
     app (this environment lacks its dependencies)."""
     src = (ROOT / "app" / "sentences.py").read_text(encoding="utf-8")
-    bank = eval(re.search(r"SENTENCES: dict\[str, list\[str\]\] = (\{.*?\n\})", src, re.S).group(1))  # noqa: S307
-    return {f"{v}-{i}": s for v, items in bank.items() for i, s in enumerate(items, start=1)}
+    out = {}
+    for name in ("SENTENCES", "PAIR_SENTENCES"):
+        m = re.search(r"^" + name + r": dict\[str, list\[str\]\] = (\{.*?\n\})", src, re.S | re.M)
+        bank = eval(m.group(1))  # noqa: S307
+        out.update({f"{v}-{i}": s for v, items in bank.items() for i, s in enumerate(items, start=1)})
+    return out
+
+
+_MARKS = str.maketrans("", "", "[]{}")
 
 
 def sentences() -> dict[str, str]:
-    return {sid: s.replace("[", "").replace("]", "") for sid, s in _marked().items()}
+    return {sid: s.translate(_MARKS) for sid, s in _marked().items()}
 
 
 def target_words() -> dict[str, list[str]]:
-    """Sentence id -> the scored (bracketed) words, lower-case, punctuation stripped."""
-    return {sid: [re.sub(r"[^a-z']", "", w.lower().replace("[", "").replace("]", ""))
-                  for w in s.split() if "[" in w]
+    """Sentence id -> the scored (marked) words, lower-case, punctuation stripped."""
+    return {sid: [re.sub(r"[^a-z']", "", w.lower().translate(_MARKS))
+                  for w in s.split() if "[" in w or "{" in w]
             for sid, s in _marked().items()}
 
 

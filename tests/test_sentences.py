@@ -1,6 +1,7 @@
 import unittest
 
-from app.sentences import _BANK, SENTENCES, Word, get_sentence, parse, pick_sentence
+from app import contrast
+from app.sentences import _BANK, PAIR_SENTENCES, SENTENCES, Word, get_sentence, parse, pick_sentence
 from app.vowels import get_targets
 
 
@@ -26,6 +27,29 @@ class Bank(unittest.TestCase):
                         self.assertLess(a, b, w.display)
                         self.assertTrue(w.letters[a:b].replace("'", "").isalpha(), w.display)
                     self.assertNotIn("[", s.text)
+
+    def test_minimal_pair_lists(self):
+        keys = {f"{a}-{b}" for a, b in contrast.PAIRS}
+        self.assertEqual(set(PAIR_SENTENCES), keys)  # one list set per measured pair
+        for key, items in PAIR_SENTENCES.items():
+            a, b = key.split("-")
+            for i in range(1, len(items) + 1):
+                s = get_sentence(f"{key}-{i}")
+                with self.subTest(sid=s.id):
+                    self.assertEqual(s.pair, (a, b))
+                    self.assertEqual(len(s.word_pairs), 3)
+                    for wa, wb in s.word_pairs:
+                        self.assertEqual((s.words[wa].vowel, s.words[wb].vowel), (a, b))
+                    self.assertNotIn("{", s.text)
+        self.assertEqual(pick_sentence("i-ih").pair, ("i", "ih"))
+
+    def test_one_vowel_sentences_have_no_pair(self):
+        s = get_sentence("ae-1")
+        self.assertIsNone(s.pair)
+        self.assertEqual(s.word_pairs, [])
+        self.assertTrue(all(w.vowel == "ae" for w in s.words if w.vowel_span))
+        with self.assertRaises(ValueError):  # { } marks need a pair
+            parse("t-1", "ae", "C{a}t")
 
     def test_unclosed_bracket(self):
         with self.assertRaises(ValueError):

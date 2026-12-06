@@ -9,7 +9,7 @@ word. You get a 0–100 score and can retry.
 - **My sounds** (the start page): the player's vowel map on the chart, a tile per sound (its map score,
   or how many words it still needs), **▶ Practise next** (the furthest-off sound), and the Pairs & voicing
   meters.
-- **One sound** (click a tile, a chart symbol or Practise next; the address becomes `#ih`, so the browser's
+- **One sound** — or **a minimal pair** (the last row of tiles, or click a pair under Pairs & voicing; `#i-ih`) (click a tile, a chart symbol or Practise next; the address becomes `#ih`, so the browser's
   Back button returns): How to make it, a progress strip (centre, consistency, best, length, pairs), the sentence
   with ▶ Listen / ▶ My best, one big **● Record** button (Space also records and stops; after a result it
   becomes Try again), the result, this sound's pairs and a leaderboard. The chart shows this sound and the
@@ -82,6 +82,16 @@ words as a player starts with (5 of each): green = what 85 % of them reach, yell
 (`scripts/calibrate_sentences.py`, stored in `app/sentence_targets.json` "contrasts"; /u/–/ʊ/ rests on only
 6 speakers — few corpus words qualify for /u/). Needs 3 words of each vowel. Hovering a pair draws both
 vowels on the chart: the natives' in green, the player's in the pair's colour.
+
+**Minimal pairs** (practice for those six pairs, `PAIR_SENTENCES` in `app/sentences.py`): lists of three word
+pairs that differ only in the vowel, read in turn — "Sheep, ship. Seat, sit. Beat, bit." `[ ]` marks the pair's
+first vowel, `{ }` its second; the k-th of each are a word pair. Each word is scored against its own vowel's
+target (Position), and half the score is the **Contrast** of that one reading: its /a/ words against its /b/
+words, the same ratio as the Pairs meter, put on the app's colour scale (the pair's yellow threshold = 33, green =
+67, the natives' median = 100). No length check. The chart shows both ellipses, the natives' two targets joined by
+a dashed green line, and each word pair joined in its own contrast colour (the model reading's in blue). The
+words' formants go into each vowel's history, so pair practice feeds the vowel map and the Pairs meters; the
+score is kept under the pair's id ("i-ih") like a vowel's, with its own best and leaderboard.
 
 **My vowel map** (the chart in My sounds) draws where each of the player's vowels sits on
 average: a diamond at the average of their last 30 words of it (any sentence, any strictness; shown from 5
@@ -215,10 +225,10 @@ browser mic ──raw PCM──▶ WAV ──▶ POST /api/analyze
 | `scripts/calibrate_sentences.py` | Sentence-level calibration on LibriSpeech + CMU ARCTIC (see below) |
 | `scripts/calibrate.py` | Measurement / aligner calibration against the Hillenbrand recordings (see below) |
 | `app/players.py` | Player profiles, per-vowel high scores, recent vowel lengths (JSON file, atomic writes) |
-| `app/sentences.py` | Sentence bank; mark vowel letters with `[ ]`, e.g. `P[a]t's c[a]t` |
+| `app/sentences.py` | Sentence bank; mark vowel letters with `[ ]`, e.g. `P[a]t's c[a]t`; minimal-pair lists also use `{ }` |
 | `app/reduction.py`, `app/reduced_vowels.json` | Weak-syllable check; each sentence's unstressed vowels (generated) |
 | `app/voicing.py`, `app/word_codas.json` | Vowel length before voiced / voiceless endings; each sentence's endings (generated) |
-| `app/contrast.py` | Vowel contrasts from the player's own recent formants |
+| `app/contrast.py` | Vowel contrasts from the player's own recent formants; the contrast within one minimal-pair reading |
 | `app/vowelmap.py` | The player's vowel map: each vowel's average vs. the target, what to practise next |
 | `app/scoring.py` | All thresholds (ellipse size, color cut-offs, score curve) |
 | `static/` | Vanilla JS UI: SVG chart, AudioWorklet recorder, WAV encoder |
@@ -335,6 +345,15 @@ average) are the best of many synthetic takes per sentence, scored exactly the w
 .venv\Scripts\python -m scripts.score_takes --dir data/tts_search                    # vowel score + transcript check
 .venv\Scripts\python -m scripts.score_takes --dir data/tts_search_cb
 .venv-tts\Scripts\python -m scripts.make_audio export --from-search data/tts_search data/tts_search_cb
+```
+
+The minimal-pair lists' readings come from their own Kokoro search (30 takes per list and voice, no forced
+stress — every word of a list is stressed anyway), exported with `--only` so the sentences' readings stay:
+
+```powershell
+.venv-tts\Scripts\python -m scripts.make_audio search --only i-ih ih-eh eh-ae ae-aa aa-ah uw-uh --takes 30 --out data/tts_search_pairs
+.venv\Scripts\python -m scripts.score_takes --dir data/tts_search_pairs
+.venv-tts\Scripts\python -m scripts.make_audio export --from-search data/tts_search_pairs --only i-ih ih-eh eh-ae ae-aa aa-ah uw-uh
 ```
 
 Takes whose wav2vec2 transcript is clearly worse than the sentence's best take (character error rate

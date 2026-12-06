@@ -1121,6 +1121,388 @@
    "seed": 1897639293,
    "source": "data/tts_search_cb",
    "cer": 0.037
+  },
+  "i-ih-1": {
+   "score": 85,
+   "n": 20,
+   "voices": [
+    "am_echo",
+    "am_michael"
+   ],
+   "weights": [
+    0.202,
+    0.798
+   ],
+   "speed": 0.983,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.107
+  },
+  "i-ih-2": {
+   "score": 91,
+   "n": 7,
+   "voices": [
+    "am_adam",
+    "am_michael"
+   ],
+   "weights": [
+    0.563,
+    0.437
+   ],
+   "speed": 0.882,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.074
+  },
+  "i-ih-3": {
+   "score": 81,
+   "n": 0,
+   "voices": [
+    "am_puck",
+    "am_adam"
+   ],
+   "weights": [
+    0.374,
+    0.626
+   ],
+   "speed": 0.969,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.138
+  },
+  "i-ih-4": {
+   "score": 86,
+   "n": 5,
+   "voices": [
+    "am_michael",
+    "am_puck",
+    "am_adam"
+   ],
+   "weights": [
+    0.483,
+    0.162,
+    0.355
+   ],
+   "speed": 0.916,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "ih-eh-1": {
+   "score": 99,
+   "n": 9,
+   "voices": [
+    "am_adam",
+    "am_michael"
+   ],
+   "weights": [
+    0.56,
+    0.44
+   ],
+   "speed": 0.904,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.08
+  },
+  "ih-eh-2": {
+   "score": 93,
+   "n": 6,
+   "voices": [
+    "am_eric",
+    "am_adam",
+    "am_liam"
+   ],
+   "weights": [
+    0.34,
+    0.454,
+    0.206
+   ],
+   "speed": 0.843,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.167
+  },
+  "ih-eh-3": {
+   "score": 95,
+   "n": 18,
+   "voices": [
+    "am_liam",
+    "am_echo",
+    "am_adam"
+   ],
+   "weights": [
+    0.171,
+    0.258,
+    0.57
+   ],
+   "speed": 0.988,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.111
+  },
+  "ih-eh-4": {
+   "score": 90,
+   "n": 0,
+   "voices": [
+    "am_michael",
+    "am_adam"
+   ],
+   "weights": [
+    0.332,
+    0.668
+   ],
+   "speed": 0.955,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.042
+  },
+  "eh-ae-1": {
+   "score": 95,
+   "n": 11,
+   "voices": [
+    "am_echo",
+    "am_liam"
+   ],
+   "weights": [
+    0.389,
+    0.611
+   ],
+   "speed": 0.858,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "eh-ae-2": {
+   "score": 88,
+   "n": 28,
+   "voices": [
+    "am_adam",
+    "am_echo"
+   ],
+   "weights": [
+    0.709,
+    0.291
+   ],
+   "speed": 0.995,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.115
+  },
+  "eh-ae-3": {
+   "score": 90,
+   "n": 0,
+   "voices": [
+    "am_liam",
+    "am_puck",
+    "am_adam"
+   ],
+   "weights": [
+    0.564,
+    0.217,
+    0.219
+   ],
+   "speed": 0.982,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.04
+  },
+  "eh-ae-4": {
+   "score": 95,
+   "n": 2,
+   "voices": [
+    "am_fenrir",
+    "am_echo",
+    "am_liam"
+   ],
+   "weights": [
+    0.238,
+    0.383,
+    0.379
+   ],
+   "speed": 0.946,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.115
+  },
+  "ae-aa-1": {
+   "score": 87,
+   "n": 3,
+   "voices": [
+    "am_michael",
+    "am_echo"
+   ],
+   "weights": [
+    0.276,
+    0.724
+   ],
+   "speed": 0.824,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.24
+  },
+  "ae-aa-2": {
+   "score": 94,
+   "n": 6,
+   "voices": [
+    "am_puck",
+    "am_echo"
+   ],
+   "weights": [
+    0.483,
+    0.517
+   ],
+   "speed": 0.928,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.037
+  },
+  "ae-aa-3": {
+   "score": 92,
+   "n": 6,
+   "voices": [
+    "am_puck",
+    "am_echo"
+   ],
+   "weights": [
+    0.243,
+    0.757
+   ],
+   "speed": 0.976,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "ae-aa-4": {
+   "score": 88,
+   "n": 22,
+   "voices": [
+    "am_adam",
+    "am_echo"
+   ],
+   "weights": [
+    0.483,
+    0.517
+   ],
+   "speed": 0.911,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.037
+  },
+  "aa-ah-1": {
+   "score": 90,
+   "n": 1,
+   "voices": [
+    "am_fenrir",
+    "am_michael",
+    "am_echo"
+   ],
+   "weights": [
+    0.15,
+    0.34,
+    0.511
+   ],
+   "speed": 0.894,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "aa-ah-2": {
+   "score": 97,
+   "n": 6,
+   "voices": [
+    "am_adam",
+    "am_echo"
+   ],
+   "weights": [
+    0.29,
+    0.71
+   ],
+   "speed": 0.991,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.074
+  },
+  "aa-ah-3": {
+   "score": 97,
+   "n": 8,
+   "voices": [
+    "am_michael",
+    "am_echo"
+   ],
+   "weights": [
+    0.561,
+    0.439
+   ],
+   "speed": 0.955,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "aa-ah-4": {
+   "score": 94,
+   "n": 14,
+   "voices": [
+    "am_echo",
+    "am_adam",
+    "am_liam"
+   ],
+   "weights": [
+    0.372,
+    0.277,
+    0.351
+   ],
+   "speed": 0.925,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.034
+  },
+  "uw-uh-1": {
+   "score": 84,
+   "n": 2,
+   "voices": [
+    "am_onyx",
+    "am_eric"
+   ],
+   "weights": [
+    0.452,
+    0.548
+   ],
+   "speed": 0.902,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.1
+  },
+  "uw-uh-2": {
+   "score": 87,
+   "n": 12,
+   "voices": [
+    "am_eric",
+    "am_adam"
+   ],
+   "weights": [
+    0.629,
+    0.371
+   ],
+   "speed": 0.868,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.143
+  },
+  "uw-uh-3": {
+   "score": 81,
+   "n": 18,
+   "voices": [
+    "am_michael",
+    "am_echo"
+   ],
+   "weights": [
+    0.718,
+    0.282
+   ],
+   "speed": 0.937,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.138
   }
  },
  "woman": {
@@ -2255,6 +2637,390 @@
    "seed": 31333254,
    "source": "data/tts_search_cb",
    "cer": 0.0
+  },
+  "i-ih-1": {
+   "score": 87,
+   "n": 13,
+   "voices": [
+    "af_sky",
+    "af_sarah"
+   ],
+   "weights": [
+    0.496,
+    0.504
+   ],
+   "speed": 0.83,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.214
+  },
+  "i-ih-2": {
+   "score": 82,
+   "n": 4,
+   "voices": [
+    "af_nicole",
+    "af_sky",
+    "af_sarah"
+   ],
+   "weights": [
+    0.253,
+    0.382,
+    0.365
+   ],
+   "speed": 0.897,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.074
+  },
+  "i-ih-3": {
+   "score": 86,
+   "n": 22,
+   "voices": [
+    "af_kore",
+    "af_sarah"
+   ],
+   "weights": [
+    0.25,
+    0.75
+   ],
+   "speed": 0.911,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.138
+  },
+  "i-ih-4": {
+   "score": 85,
+   "n": 12,
+   "voices": [
+    "af_sky",
+    "af_river",
+    "af_nicole"
+   ],
+   "weights": [
+    0.371,
+    0.379,
+    0.25
+   ],
+   "speed": 0.959,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.069
+  },
+  "ih-eh-1": {
+   "score": 94,
+   "n": 25,
+   "voices": [
+    "af_heart",
+    "af_sarah"
+   ],
+   "weights": [
+    0.439,
+    0.561
+   ],
+   "speed": 0.951,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.12
+  },
+  "ih-eh-2": {
+   "score": 89,
+   "n": 17,
+   "voices": [
+    "af_sarah",
+    "af_jessica"
+   ],
+   "weights": [
+    0.59,
+    0.41
+   ],
+   "speed": 0.894,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.125
+  },
+  "ih-eh-3": {
+   "score": 96,
+   "n": 8,
+   "voices": [
+    "af_aoede",
+    "af_sarah"
+   ],
+   "weights": [
+    0.359,
+    0.641
+   ],
+   "speed": 0.884,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.148
+  },
+  "ih-eh-4": {
+   "score": 88,
+   "n": 11,
+   "voices": [
+    "af_sarah",
+    "af_nova",
+    "af_sky"
+   ],
+   "weights": [
+    0.222,
+    0.348,
+    0.43
+   ],
+   "speed": 0.904,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.083
+  },
+  "eh-ae-1": {
+   "score": 96,
+   "n": 13,
+   "voices": [
+    "af_aoede",
+    "af_nova"
+   ],
+   "weights": [
+    0.472,
+    0.528
+   ],
+   "speed": 0.813,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "eh-ae-2": {
+   "score": 87,
+   "n": 11,
+   "voices": [
+    "af_river",
+    "af_sarah",
+    "af_heart"
+   ],
+   "weights": [
+    0.607,
+    0.159,
+    0.234
+   ],
+   "speed": 0.969,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "eh-ae-3": {
+   "score": 90,
+   "n": 0,
+   "voices": [
+    "af_sarah",
+    "af_heart"
+   ],
+   "weights": [
+    0.536,
+    0.464
+   ],
+   "speed": 0.852,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "eh-ae-4": {
+   "score": 96,
+   "n": 7,
+   "voices": [
+    "af_sarah",
+    "af_jessica"
+   ],
+   "weights": [
+    0.542,
+    0.458
+   ],
+   "speed": 0.991,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.115
+  },
+  "ae-aa-1": {
+   "score": 90,
+   "n": 2,
+   "voices": [
+    "af_nova",
+    "af_heart"
+   ],
+   "weights": [
+    0.332,
+    0.668
+   ],
+   "speed": 0.971,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.24
+  },
+  "ae-aa-2": {
+   "score": 96,
+   "n": 5,
+   "voices": [
+    "af_sky",
+    "af_nova"
+   ],
+   "weights": [
+    0.509,
+    0.491
+   ],
+   "speed": 0.95,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "ae-aa-3": {
+   "score": 93,
+   "n": 16,
+   "voices": [
+    "af_nova",
+    "af_river",
+    "af_heart"
+   ],
+   "weights": [
+    0.296,
+    0.32,
+    0.385
+   ],
+   "speed": 0.893,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "ae-aa-4": {
+   "score": 95,
+   "n": 23,
+   "voices": [
+    "af_river",
+    "af_heart"
+   ],
+   "weights": [
+    0.422,
+    0.578
+   ],
+   "speed": 0.916,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.111
+  },
+  "aa-ah-1": {
+   "score": 94,
+   "n": 19,
+   "voices": [
+    "af_nova",
+    "af_sky"
+   ],
+   "weights": [
+    0.652,
+    0.348
+   ],
+   "speed": 0.904,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.0
+  },
+  "aa-ah-2": {
+   "score": 97,
+   "n": 18,
+   "voices": [
+    "af_sky",
+    "af_river"
+   ],
+   "weights": [
+    0.329,
+    0.671
+   ],
+   "speed": 0.804,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.037
+  },
+  "aa-ah-3": {
+   "score": 96,
+   "n": 11,
+   "voices": [
+    "af_jessica",
+    "af_heart",
+    "af_nicole"
+   ],
+   "weights": [
+    0.521,
+    0.276,
+    0.203
+   ],
+   "speed": 0.92,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.087
+  },
+  "aa-ah-4": {
+   "score": 90,
+   "n": 16,
+   "voices": [
+    "af_jessica",
+    "af_river",
+    "af_sarah"
+   ],
+   "weights": [
+    0.35,
+    0.259,
+    0.391
+   ],
+   "speed": 0.907,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.069
+  },
+  "uw-uh-1": {
+   "score": 89,
+   "n": 3,
+   "voices": [
+    "af_sarah",
+    "af_bella",
+    "af_sky"
+   ],
+   "weights": [
+    0.365,
+    0.467,
+    0.168
+   ],
+   "speed": 0.998,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.2
+  },
+  "uw-uh-2": {
+   "score": 91,
+   "n": 14,
+   "voices": [
+    "af_bella",
+    "af_sarah"
+   ],
+   "weights": [
+    0.458,
+    0.542
+   ],
+   "speed": 0.927,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.2
+  },
+  "uw-uh-3": {
+   "score": 84,
+   "n": 11,
+   "voices": [
+    "af_sky",
+    "af_bella"
+   ],
+   "weights": [
+    0.409,
+    0.591
+   ],
+   "speed": 0.926,
+   "stress": false,
+   "source": "data/tts_search_pairs",
+   "cer": 0.172
   }
  }
 }
